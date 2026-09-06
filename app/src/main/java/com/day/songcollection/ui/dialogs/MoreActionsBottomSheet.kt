@@ -1,0 +1,176 @@
+package com.day.songcollection.ui.dialogs
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.day.songcollection.model.Chart
+import com.day.songcollection.model.Song
+import com.day.songcollection.theme.SongTheme
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MoreActionsBottomSheet(
+    song: Song,
+    chart: Chart?,
+    onDismiss: () -> Unit,
+    onOpenCalculator: () -> Unit,
+    onCopyInfo: () -> Unit,
+    onViewTags: () -> Unit,
+    onShare: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = SongTheme.colors.bgApp,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(vertical = 10.dp)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(SongTheme.colors.border)
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "更多操作",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SongTheme.colors.textMain
+                    )
+                    Text(
+                        text = "${song.title} · ${chart?.difficulty?.fullName ?: ""}",
+                        fontSize = 11.5.sp,
+                        color = SongTheme.colors.textMuted
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(SongTheme.colors.bgCardSub)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = "✕", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SongTheme.colors.textMuted)
+                }
+            }
+
+            // Action Items
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // 1. 绝赞与达成率计算器
+                MoreActionItem(
+                    icon = "🧮",
+                    iconBg = SongTheme.colors.primary.copy(alpha = 0.12f),
+                    title = "达成率与绝赞计算器",
+                    subtitle = "推导各判定扣分比例、数学合法性校验与绝赞细分反推",
+                    badge = "推荐",
+                    onClick = {
+                        onDismiss()
+                        onOpenCalculator()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoreActionItem(
+    icon: String,
+    iconBg: Color,
+    title: String,
+    subtitle: String,
+    badge: String? = null,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(SongTheme.colors.bgCard)
+            .border(1.dp, SongTheme.colors.border, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(iconBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(text = icon, fontSize = 18.sp)
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SongTheme.colors.textMain
+                )
+                if (badge != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(SongTheme.colors.primary.copy(alpha = 0.15f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = badge,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = SongTheme.colors.primary
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = subtitle,
+                fontSize = 11.sp,
+                color = SongTheme.colors.textMuted,
+                lineHeight = 14.sp
+            )
+        }
+
+        Text(text = "›", fontSize = 18.sp, color = SongTheme.colors.textMuted)
+    }
+}

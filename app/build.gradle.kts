@@ -1,6 +1,53 @@
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
+}
+
+val luceneCoreRaw by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+val patchLuceneCore by tasks.registering {
+    val inputJars = luceneCoreRaw.incoming.files
+    inputs.files(inputJars)
+    val output = layout.buildDirectory.file("patched-libs/lucene-core.jar")
+    outputs.file(output)
+    doLast {
+        val from = "java/lang/ClassValue".toByteArray()
+        val to = "com/day/c/ClassValue".toByteArray()
+        check(from.size == to.size)
+        val outFile = output.get().asFile
+        outFile.parentFile.mkdirs()
+        fun replaceBytes(haystack: ByteArray) {
+            var i = 0
+            while (i <= haystack.size - from.size) {
+                var j = 0
+                while (j < from.size && haystack[i + j] == from[j]) j++
+                if (j == from.size) {
+                    for (k in to.indices) haystack[i + k] = to[k]
+                    i += from.size
+                } else {
+                    i++
+                }
+            }
+        }
+        ZipFile(inputJars.singleFile).use { zip ->
+            ZipOutputStream(outFile.outputStream().buffered()).use { zos ->
+                for (entry in zip.entries()) {
+                    val bytes = zip.getInputStream(entry).readBytes()
+                    if (entry.name.endsWith(".class")) replaceBytes(bytes)
+                    zos.putNextEntry(ZipEntry(entry.name))
+                    zos.write(bytes)
+                    zos.closeEntry()
+                }
+            }
+        }
+    }
 }
 
 android {
@@ -11,15 +58,20 @@ android {
         applicationId = "com.day.songcollection"
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
-        versionName = "2.4.0"
+        versionCode = 3
+        versionName = "0.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField(
+            "String",
+            "API_BASE_URL",
+            "\"https://song-collections-api.osutimemail.workers.dev\""
+        )
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -32,11 +84,23 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     sourceSets {
         getByName("main") {
             assets.srcDirs("src/main/asserts", "src/main/assets")
         }
+    }
+    packaging {
+        resources {
+            excludes += setOf("META-INF/LICENSE.txt", "META-INF/NOTICE.txt", "META-INF/DEPENDENCIES")
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 
@@ -57,6 +121,12 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.coroutines.android)
+    luceneCoreRaw(libs.lucene.core)
+    implementation(files(patchLuceneCore))
+    implementation(libs.lucene.analysis.common) {
+        exclude(group = "org.apache.lucene", module = "lucene-core")
+    }
+    implementation(libs.androidx.datastore.preferences)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

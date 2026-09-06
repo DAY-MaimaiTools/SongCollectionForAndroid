@@ -1,3 +1,9 @@
+-keep class org.apache.lucene.** { *; }
+-dontwarn org.apache.lucene.**
+-keep class com.day.c.ClassValue { *; }
+-keep class * extends com.day.c.ClassValue { *; }
+-keep class com.day.songcollection.data.** { *; }
+
 # Add project specific ProGuard rules here.
 # You can control the set of applied configuration files using the
 # proguardFiles setting in build.gradle.

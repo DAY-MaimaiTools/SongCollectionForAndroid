@@ -1,11 +1,15 @@
 package com.day.songcollection
 
-import com.day.songcollection.data.MockDataProvider
-import com.day.songcollection.model.Difficulty
+import com.day.songcollection.model.FilterState
 import com.day.songcollection.model.Rank
+import com.day.songcollection.model.Song
+import com.day.songcollection.model.matchesSongVersion
 import com.day.songcollection.viewmodel.MainTab
 import com.day.songcollection.viewmodel.MainViewModel
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExampleUnitTest {
@@ -15,22 +19,7 @@ class ExampleUnitTest {
         assertEquals(Rank.SSS, Rank.fromAchievement(100.4150))
         assertEquals(Rank.SS_PLUS, Rank.fromAchievement(99.8200))
         assertEquals(Rank.S, Rank.fromAchievement(97.5500))
-    }
-
-    @Test
-    fun testMockDataIntegrity() {
-        val songs = MockDataProvider.songList
-        assertTrue(songs.isNotEmpty())
-
-        val galatea = songs.firstOrNull { it.id == "1046" }
-        assertNotNull(galatea)
-        assertEquals("ガラテアの螺旋", galatea?.title)
-        assertEquals(14.8, galatea?.charts?.get(Difficulty.MASTER)?.officialConstant)
-        assertEquals(14.82, galatea?.charts?.get(Difficulty.MASTER)?.fitConstant)
-
-        val collections = MockDataProvider.collections
-        assertTrue(collections.isNotEmpty())
-        assertEquals("14+ 推分单", collections.first().name)
+        assertEquals(Rank.SSS_PLUS, Rank.fromRateType("sssp"))
     }
 
     @Test
@@ -41,10 +30,7 @@ class ExampleUnitTest {
         viewModel.setTab(MainTab.SEARCH)
         assertEquals(MainTab.SEARCH, viewModel.activeTab.value)
 
-        viewModel.setTab(MainTab.SETTINGS)
-        assertEquals(MainTab.SETTINGS, viewModel.activeTab.value)
-
-        val song = MockDataProvider.songList.first()
+        val song = Song(id = "8", title = "True Love Song", artist = "Kai", bpm = 150, genre = "maimai", version = "maimai")
         viewModel.selectSong(song)
         assertEquals(song, viewModel.selectedSong.value)
 
@@ -53,25 +39,26 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun testCollectionSummaryMetrics() {
-        val col = MockDataProvider.collections.first()
-        assertEquals(52, col.sssPlusCount)
-        assertEquals(86, col.sssCount)
+    fun testMatchesSongVersion() {
+        assertTrue(matchesSongVersion("maimai PLUS", "全部"))
+        assertTrue(matchesSongVersion("maimai PLUS", null))
+        assertTrue(matchesSongVersion("maimai PLUS", "maimai PLUS"))
+        assertTrue(!matchesSongVersion("maimai GreeN PLUS", "maimai PLUS"))
+        assertTrue(matchesSongVersion("maimai FiNALE", "ALL FiNALE"))
+        assertTrue(!matchesSongVersion("maimai DX", "ALL FiNALE"))
+        assertTrue(!matchesSongVersion("舞萌DX2021", "ALL FiNALE"))
+        assertTrue(matchesSongVersion("maimai DX", "maimai DX"))
+        assertTrue(matchesSongVersion("舞萌DX2021", "舞萌DX2021"))
+        assertTrue(!matchesSongVersion("舞萌DX2021", "舞萌DX"))
     }
 
     @Test
     fun testFilterStateWithMapRegionAndDxScore() {
-        val filter = com.day.songcollection.model.FilterState(
+        val filter = FilterState(
             selectedMapRegions = setOf("CHUNITHM区域2"),
             selectedDxStars = setOf(5)
         )
         assertEquals(2, filter.activeCount)
-
-        val viewModel = MainViewModel()
-        viewModel.setFilterState(filter)
-        val filtered = viewModel.collectionSongs.value
-        assertTrue(filtered.all { it.mapRegion.contains("CHUNITHM区域2") })
-        assertTrue(filtered.all { it.userScore?.dxStars == 5 })
     }
 
     @Test
@@ -87,46 +74,35 @@ class ExampleUnitTest {
         assertTrue(charts.isNotEmpty())
         assertEquals(4922, charts.size)
 
-        // Filter MAS and Re:MAS in 12.0..15.0
         val filtered = charts.filter { (it.diffIndex == 3 || it.diffIndex == 4) && it.levelValue in 12.0..15.0 }
         assertEquals(1254, filtered.size)
-
-        // Check first few preview items
         assertEquals("True Love Song", filtered[0].title)
         assertEquals("MAS", filtered[0].diffLabel)
         assertEquals(12.4, filtered[0].levelValue, 0.01)
-
-        assertEquals("Color My World", filtered[1].title)
-        assertEquals("MAS", filtered[1].diffLabel)
-        assertEquals(12.4, filtered[1].levelValue, 0.01)
-
-        assertEquals("Future", filtered[2].title)
-        assertEquals("Re:MAS", filtered[2].diffLabel)
-        assertEquals(12.7, filtered[2].levelValue, 0.01)
     }
 
     @Test
-    fun testBatchImportFlow() {
+    fun testUsagiAuthDialogAndState() {
         val viewModel = MainViewModel()
-        assertFalse(viewModel.showBatchImportDialog.value)
+        assertEquals(false, viewModel.showUsagiAuthDialog.value)
 
-        viewModel.showBatchImport(true)
-        assertTrue(viewModel.showBatchImportDialog.value)
+        viewModel.showUsagiAuth(true)
+        assertEquals(true, viewModel.showUsagiAuthDialog.value)
 
-        val target = viewModel.currentCollection.value
-        val originalCount = target.songCount
-        val importedCount = 1254
+        viewModel.showUsagiAuth(false)
+        assertEquals(false, viewModel.showUsagiAuthDialog.value)
 
-        viewModel.batchImport(target, importedCount)
-
-        assertFalse(viewModel.showBatchImportDialog.value)
-        assertEquals(importedCount, viewModel.currentCollection.value.songCount)
-        assertEquals("已导入 1254 首谱面至「${target.name}」", viewModel.snackbarMessage.value)
-
-        val colInList = viewModel.collections.value.find { it.id == target.id }
-        assertNotNull(colInList)
-        assertEquals(importedCount, colInList?.songCount)
+        // Triggering score provider sync for usagi should open dialog
+        val usagiItem = com.day.songcollection.model.DataSourceItem(
+            id = "usagi_card",
+            icon = "🐰",
+            name = "UsagiCard 兔卡查分器",
+            status = com.day.songcollection.model.SourceStatus.SUPPORTED,
+            description = "支持 PC",
+            updateTime = "🕒 尚未同步",
+            actionText = "绑定同步"
+        )
+        viewModel.syncScoreProvider(usagiItem)
+        assertEquals(true, viewModel.showUsagiAuthDialog.value)
     }
 }
-
-

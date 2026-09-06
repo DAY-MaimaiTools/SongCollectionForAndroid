@@ -1,0 +1,214 @@
+package com.day.songcollection.data
+
+import android.content.Context
+import com.day.songcollection.model.*
+import org.json.JSONArray
+import org.json.JSONObject
+
+object AssetDataManager {
+
+    fun loadVersions(context: Context): List<VersionItem> {
+        return try {
+            val jsonString = context.assets.open("data/versions.json").bufferedReader().use { it.readText() }
+            val array = JSONArray(jsonString)
+            val list = mutableListOf<VersionItem>()
+            for (i in 0 until array.length()) {
+                val obj = array.getJSONObject(i)
+                list.add(
+                    VersionItem(
+                        id = obj.optString("id"),
+                        labelFull = obj.optString("label_full"),
+                        alias = obj.optString("alias"),
+                        versionId = obj.optInt("version_id")
+                    )
+                )
+            }
+            list
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun loadGenres(context: Context): List<GenreItem> {
+        return try {
+            val jsonString = context.assets.open("data/song_genres.json").bufferedReader().use { it.readText() }
+            val array = JSONArray(jsonString)
+            val list = mutableListOf<GenreItem>()
+            for (i in 0 until array.length()) {
+                val obj = array.getJSONObject(i)
+                list.add(
+                    GenreItem(
+                        label = obj.optString("label"),
+                        value = obj.optString("value")
+                    )
+                )
+            }
+            list
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun loadMapRegions(context: Context): List<MapRegionItem> {
+        return try {
+            val jsonString = context.assets.open("data/song_maps.json").bufferedReader().use { it.readText() }
+            val array = JSONArray(jsonString)
+            val list = mutableListOf<MapRegionItem>()
+            for (i in 0 until array.length()) {
+                val obj = array.getJSONObject(i)
+                list.add(
+                    MapRegionItem(
+                        label = obj.optString("label"),
+                        value = obj.optString("value")
+                    )
+                )
+            }
+            list
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun loadTags(context: Context): Pair<List<TagGroupItem>, List<TagItem>> {
+        return try {
+            val jsonString = context.assets.open("data/tag_data.json").bufferedReader().use { it.readText() }
+            val root = JSONObject(jsonString)
+            val groupsArray = root.optJSONArray("tagGroups") ?: JSONArray()
+            val groups = mutableListOf<TagGroupItem>()
+            for (i in 0 until groupsArray.length()) {
+                val g = groupsArray.getJSONObject(i)
+                val id = g.optInt("id")
+                val loc = g.optJSONObject("localized_name")
+                val name = loc?.optString("zh-Hans") ?: g.optString("name", "分类$id")
+                groups.add(TagGroupItem(id = id, name = name))
+            }
+            val tagsArray = root.optJSONArray("tags") ?: JSONArray()
+            val tags = mutableListOf<TagItem>()
+            for (i in 0 until tagsArray.length()) {
+                val t = tagsArray.getJSONObject(i)
+                val id = t.optInt("id")
+                val gid = t.optInt("group_id")
+                val loc = t.optJSONObject("localized_name")
+                val name = loc?.optString("zh-Hans") ?: t.optString("name", "")
+                if (name.isNotEmpty()) {
+                    tags.add(TagItem(id = id, name = name, groupId = gid))
+                }
+            }
+            groups to tags
+        } catch (e: Exception) {
+            emptyList<TagGroupItem>() to emptyList<TagItem>()
+        }
+    }
+
+    private var cachedCharts: List<BatchImportChartItem>? = null
+    private val DIFF_LABELS = listOf("BAS", "ADV", "EXP", "MAS", "Re:MAS")
+
+    fun parseSongDataJson(jsonString: String): List<BatchImportChartItem> {
+        return try {
+            val root = JSONObject(jsonString)
+            val list = mutableListOf<BatchImportChartItem>()
+            val sortedKeys = root.keys().asSequence().toList().sortedBy { it.toIntOrNull() ?: Int.MAX_VALUE }
+            for (songKey in sortedKeys) {
+                val songObj = root.optJSONObject(songKey) ?: continue
+                val songId = songObj.optString("id", songKey)
+                val title = songObj.optString("title", "")
+                val artist = songObj.optString("artist", "")
+                val diffsObj = songObj.optJSONObject("difficulties") ?: continue
+
+                // standard
+                val standardArr = diffsObj.optJSONArray("standard")
+                if (standardArr != null) {
+                    for (i in 0 until standardArr.length()) {
+                        val d = standardArr.getJSONObject(i)
+                        val levelIndex = d.optInt("level_index", i)
+                        val levelValue = d.optDouble("level_value", 0.0)
+                        val levelStr = d.optString("level", "")
+                        val label = if (levelIndex in DIFF_LABELS.indices) DIFF_LABELS[levelIndex] else levelIndex.toString()
+                        list.add(
+                            BatchImportChartItem(
+                                key = "${songId}_standard_$levelIndex",
+                                songId = songId,
+                                title = title,
+                                artist = artist,
+                                chartType = "standard",
+                                diffIndex = levelIndex,
+                                diffLabel = label,
+                                levelValue = levelValue,
+                                levelDisplay = levelStr
+                            )
+                        )
+                    }
+                }
+
+                // dx
+                val dxArr = diffsObj.optJSONArray("dx")
+                if (dxArr != null) {
+                    for (i in 0 until dxArr.length()) {
+                        val d = dxArr.getJSONObject(i)
+                        val levelIndex = d.optInt("level_index", i)
+                        val levelValue = d.optDouble("level_value", 0.0)
+                        val levelStr = d.optString("level", "")
+                        val label = if (levelIndex in DIFF_LABELS.indices) DIFF_LABELS[levelIndex] else levelIndex.toString()
+                        list.add(
+                            BatchImportChartItem(
+                                key = "${songId}_dx_$levelIndex",
+                                songId = songId,
+                                title = title,
+                                artist = artist,
+                                chartType = "dx",
+                                diffIndex = levelIndex,
+                                diffLabel = label,
+                                levelValue = levelValue,
+                                levelDisplay = levelStr
+                            )
+                        )
+                    }
+                }
+
+                // utage
+                val utageArr = diffsObj.optJSONArray("utage")
+                if (utageArr != null) {
+                    for (i in 0 until utageArr.length()) {
+                        val d = utageArr.getJSONObject(i)
+                        val levelIndex = d.optInt("level_index", -1)
+                        val levelValue = d.optDouble("level_value", 0.0)
+                        val levelStr = d.optString("level", "")
+                        val diffId = d.optString("diff_id", songId)
+                        list.add(
+                            BatchImportChartItem(
+                                key = "${diffId}_utage_$levelIndex",
+                                songId = songId,
+                                title = title,
+                                artist = artist,
+                                chartType = "utage",
+                                diffIndex = -1,
+                                diffLabel = "宴",
+                                levelValue = levelValue,
+                                levelDisplay = levelStr
+                            )
+                        )
+                    }
+                }
+            }
+            list
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun loadAllSongCharts(context: Context): List<BatchImportChartItem> {
+        cachedCharts?.let { return it }
+        return try {
+            val jsonString = context.assets.open("data/song_data_default.json").bufferedReader().use { it.readText() }
+            val parsed = parseSongDataJson(jsonString)
+            if (parsed.isNotEmpty()) {
+                cachedCharts = parsed
+                parsed
+            } else {
+                emptyList()
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+}
