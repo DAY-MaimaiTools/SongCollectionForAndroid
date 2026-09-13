@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -34,6 +35,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SongDetailScreen(
     song: Song,
@@ -55,9 +57,15 @@ fun SongDetailScreen(
     val selectedDiff by viewModel.detailSelectedDifficulty.collectAsState()
     val selectedChartType by viewModel.detailSelectedChartType.collectAsState()
     val selectedSource by viewModel.detailSelectedSource.collectAsState()
+    val collections by viewModel.collections.collectAsState()
 
-    val currentChart = song.chart(selectedChartType, selectedDiff) ?: song.charts.firstOrNull()
-    val userScore = viewModel.scoreForChart(song, selectedChartType, selectedDiff) ?: song.userScore
+    val currentChart = song.chart(selectedChartType, selectedDiff)
+    val userScore = viewModel.scoreForChart(song, selectedChartType, selectedDiff)
+        ?: song.userScore?.takeIf { it.difficulty == selectedDiff && it.chartType == selectedChartType }
+    val chartTagGroups = remember(song.title, selectedChartType, selectedDiff) {
+        viewModel.chartTagGroups(song.title, selectedChartType, selectedDiff)
+    }
+    var selectedTag by remember { mutableStateOf<TagItem?>(null) }
 
     fun shareSong() {
         val text = buildString {
@@ -258,13 +266,15 @@ fun SongDetailScreen(
                     Difficulty.REMASTER to "Re:MAS"
                 )
                 diffs.forEach { (diff, shortLabel) ->
-                    val isSelected = selectedDiff == diff
                     val chart = song.chart(selectedChartType, diff)
+                    val exists = chart != null
+                    val isSelected = selectedDiff == diff && exists
                     val levelStr = chart?.level ?: "—"
 
                     Box(
                         modifier = Modifier
                             .weight(1f)
+                            .alpha(if (exists) 1f else 0.4f)
                             .clip(RoundedCornerShape(8.dp))
                             .background(if (isSelected) diff.color else SongTheme.colors.bgCard)
                             .border(
@@ -272,7 +282,7 @@ fun SongDetailScreen(
                                 if (isSelected) diff.color else SongTheme.colors.border,
                                 RoundedCornerShape(8.dp)
                             )
-                            .clickable { viewModel.setDetailDifficulty(diff) }
+                            .clickable(enabled = exists) { viewModel.setDetailDifficulty(diff) }
                             .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -665,15 +675,24 @@ fun SongDetailScreen(
                     modifier = Modifier.padding(start = 2.dp, top = 2.dp)
                 )
 
-                // 3 Grouped Tag Cards (配置, 难度, 评价)
-                if (song.tags.isNotEmpty()) {
-                    CategoryTagCard(
-                        title = "标签",
-                        dotColor = Color(0xFF38BDF8),
-                        chipBg = Color(0xFFF0F9FF),
-                        chipTextCol = Color(0xFF0284C7),
-                        tags = song.tags.take(12)
+                if (chartTagGroups.isEmpty()) {
+                    Text(
+                        text = "暂无标签信息",
+                        fontSize = 12.sp,
+                        color = SongTheme.colors.textSubtle,
+                        modifier = Modifier.padding(start = 2.dp, bottom = 4.dp)
                     )
+                } else {
+                    chartTagGroups.forEach { (group, tags) ->
+                        CategoryTagCard(
+                            title = group.name,
+                            dotColor = hexColor(group.color),
+                            chipBg = hexColor(group.color).copy(alpha = 0.15f),
+                            chipTextCol = SongTheme.colors.textMain,
+                            tags = tags,
+                            onTagClick = { selectedTag = it }
+                        )
+                    }
                 }
             }
 
@@ -702,20 +721,36 @@ fun SongDetailScreen(
             MoreActionsBottomSheet(
                 song = song,
                 chart = currentChart,
+                collections = collections,
                 onDismiss = { showMoreActionsSheet = false },
                 onOpenCalculator = { showAchievementCalculatorSheet = true },
+                onAddToCollection = { col ->
+                    currentChart?.let { viewModel.addScoreToCollection(col.name, song, it) }
+                },
                 onCopyInfo = {
                     val info = "${song.title} [${selectedDiff.fullName} ${currentChart?.level ?: ""}] 定数: ${currentChart?.officialConstant ?: ""} 谱师: ${currentChart?.charter ?: "无"} 物量: ${currentChart?.notes?.totalNotes ?: 0}"
                     copyToClipboard("谱面信息", info)
                 },
                 onViewTags = {
-                    if (song.tags.isNotEmpty()) {
-                        copyToClipboard("谱面标签", song.tags.joinToString(", "))
+                    val names = chartTagGroups.flatMap { it.second }.map { it.name }
+                    if (names.isNotEmpty()) {
+                        copyToClipboard("谱面标签", names.joinToString(", "))
                     } else {
-                        Toast.makeText(context, "当前曲目暂无标签", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "当前谱面暂无标签", Toast.LENGTH_SHORT).show()
                     }
                 },
                 onShare = { shareSong() }
+            )
+        }
+
+        selectedTag?.let { tag ->
+            AlertDialog(
+                onDismissRequest = { selectedTag = null },
+                title = { Text(tag.name) },
+                text = { Text(tag.description.ifBlank { "暂无说明" }) },
+                confirmButton = {
+                    TextButton(onClick = { selectedTag = null }) { Text("关闭") }
+                }
             )
         }
 
@@ -787,13 +822,15 @@ private fun ToleranceRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CategoryTagCard(
     title: String,
     dotColor: Color,
     chipBg: Color,
     chipTextCol: Color,
-    tags: List<String>
+    tags: List<TagItem>,
+    onTagClick: (TagItem) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -822,19 +859,21 @@ private fun CategoryTagCard(
             )
         }
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             tags.forEach { tag ->
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .background(chipBg)
+                        .clickable { onTagClick(tag) }
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = tag,
+                        text = tag.name,
                         color = chipTextCol,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
@@ -917,4 +956,10 @@ private fun NoteCountItem(
         Spacer(modifier = Modifier.height(2.dp))
         Text(text = count, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SongTheme.colors.textMain)
     }
+}
+
+private fun hexColor(hex: String): Color = try {
+    Color(android.graphics.Color.parseColor(hex))
+} catch (_: Exception) {
+    Color(0xFF94A3B8)
 }

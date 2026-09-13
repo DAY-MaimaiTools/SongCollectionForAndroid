@@ -33,13 +33,42 @@ data class MapRegionItem(
 data class TagItem(
     val id: Int,
     val name: String,
-    val groupId: Int
+    val groupId: Int,
+    val description: String = ""
 )
 
 data class TagGroupItem(
     val id: Int,
-    val name: String
+    val name: String,
+    val color: String = "#94A3B8"
 )
+
+data class TagIndex(
+    val groups: List<TagGroupItem> = emptyList(),
+    private val tagsById: Map<Int, TagItem> = emptyMap(),
+    private val chartTagIds: Map<String, List<Int>> = emptyMap()
+) {
+    fun groupsFor(title: String, type: ChartType, diff: Difficulty): List<Pair<TagGroupItem, List<TagItem>>> {
+        val typeKey = when (type) {
+            ChartType.DX -> "dx"
+            ChartType.STANDARD -> "std"
+            ChartType.UTAGE -> "utage"
+        }
+        val diffKey = when (diff) {
+            Difficulty.BASIC -> "basic"
+            Difficulty.ADVANCED -> "advanced"
+            Difficulty.EXPERT -> "expert"
+            Difficulty.MASTER -> "master"
+            Difficulty.REMASTER -> "remaster"
+            Difficulty.UTAGE -> return emptyList()
+        }
+        val ids = chartTagIds["$title|$typeKey|$diffKey"]
+            ?: if (diff == Difficulty.ADVANCED) chartTagIds["$title|$typeKey|advance"].orEmpty() else emptyList()
+        if (ids.isEmpty()) return emptyList()
+        val items = ids.mapNotNull { tagsById[it] }
+        return groups.map { g -> g to items.filter { it.groupId == g.id } }.filter { it.second.isNotEmpty() }
+    }
+}
 
 data class BatchImportChartItem(
     val key: String,

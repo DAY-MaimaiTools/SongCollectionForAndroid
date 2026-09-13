@@ -1,11 +1,13 @@
 package com.day.songcollection.model
 
-enum class SortField(val label: String, val description: String, val icon: String) {
-    CONSTANT("谱面定数 (Constant)", "按官方定数 / 拟合定数数值排序", "🎯"),
-    ACHIEVEMENT("达成率 (Achievement)", "按历史个人最高达成率排序", "🏆"),
-    DX_SCORE("DX 分数 (DX Score)", "按 DX 分数及理论达成率排序", "⭐"),
-    PLAY_COUNT("游玩次数 (Play Count)", "按单曲练习游玩总次数 (PC) 排序", "🎮"),
-    TITLE("曲名 (Title A-Z / 拼音)", "按曲目标题字母及假名排序", "🔤")
+enum class SortField(val label: String, val description: String, val icon: String, val shortLabel: String) {
+    CONSTANT("谱面定数 (Constant)", "按官方定数高低排序", "🎯", "定数"),
+    FIT_CONSTANT("拟合定数 (Fit)", "按水鱼拟合定数排序", "📐", "拟合"),
+    FIT_DELTA("拟合定数差 (Fit Delta)", "按拟合定数与官方定数差值绝对值排序", "↕️", "拟合差"),
+    ACHIEVEMENT("达成率 (Achievement)", "按历史个人最高达成率排序", "🏆", "达成率"),
+    DX_SCORE("DX 分数 (DX Score)", "按 DX 分数占比 (成绩/理论满分) 排序", "⭐", "DX分"),
+    PLAY_COUNT("游玩次数 (Play Count)", "按单曲练习游玩总次数 (PC) 排序", "🎮", "PC"),
+    TITLE("曲名 (Title A-Z / 拼音)", "按曲目标题字母及假名排序", "🔤", "曲名")
 }
 
 enum class SortDirection(val label: String) {

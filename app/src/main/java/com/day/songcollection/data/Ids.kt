@@ -25,6 +25,20 @@ fun parseScoreId(scoreId: String): ScoreIdParts? {
     return ScoreIdParts(id, type, levelIndex)
 }
 
+private val USAGI_UUID_IN_URL =
+    Regex("""/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/?$""")
+private val USAGI_UUID_ANY =
+    Regex("""[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}""")
+
+fun extractUsagiUuid(raw: String): String? =
+    USAGI_UUID_IN_URL.find(raw.trim())?.groupValues?.get(1) ?: USAGI_UUID_ANY.find(raw)?.value
+
+fun dxScoreRadio(dxScore: Int, maxDxScore: Int): Double {
+    val total = if (maxDxScore > 0) maxDxScore else 1
+    val radio = dxScore.toDouble() / total
+    return if (radio > 1.0) 0.0 else radio
+}
+
 fun dxStars(dxScore: Int, maxDxScore: Int): Int {
     if (maxDxScore <= 0) return 0
     val ratio = dxScore.toDouble() / maxDxScore

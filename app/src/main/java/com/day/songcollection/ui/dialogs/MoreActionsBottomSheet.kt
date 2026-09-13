@@ -7,6 +7,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -15,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.day.songcollection.model.Chart
+import com.day.songcollection.model.CollectionSummary
 import com.day.songcollection.model.Song
 import com.day.songcollection.theme.SongTheme
 
@@ -23,12 +28,15 @@ import com.day.songcollection.theme.SongTheme
 fun MoreActionsBottomSheet(
     song: Song,
     chart: Chart?,
+    collections: List<CollectionSummary>,
     onDismiss: () -> Unit,
     onOpenCalculator: () -> Unit,
+    onAddToCollection: (CollectionSummary) -> Unit,
     onCopyInfo: () -> Unit,
     onViewTags: () -> Unit,
     onShare: () -> Unit
 ) {
+    var pickingCollection by remember { mutableStateOf(false) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -83,20 +91,49 @@ fun MoreActionsBottomSheet(
                 }
             }
 
-            // Action Items
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // 1. 绝赞与达成率计算器
-                MoreActionItem(
-                    icon = "🧮",
-                    iconBg = SongTheme.colors.primary.copy(alpha = 0.12f),
-                    title = "达成率与绝赞计算器",
-                    subtitle = "推导各判定扣分比例、数学合法性校验与绝赞细分反推",
-                    badge = "推荐",
-                    onClick = {
-                        onDismiss()
-                        onOpenCalculator()
+                if (pickingCollection) {
+                    if (collections.isEmpty()) {
+                        Text(
+                            text = "暂无合集，请先新建",
+                            fontSize = 12.sp,
+                            color = SongTheme.colors.textMuted,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    } else {
+                        collections.forEach { col ->
+                            MoreActionItem(
+                                icon = col.icon,
+                                iconBg = SongTheme.colors.primary.copy(alpha = 0.12f),
+                                title = col.name,
+                                subtitle = "${col.songCount} 首",
+                                onClick = {
+                                    onAddToCollection(col)
+                                    onDismiss()
+                                }
+                            )
+                        }
                     }
-                )
+                } else {
+                    MoreActionItem(
+                        icon = "🧮",
+                        iconBg = SongTheme.colors.primary.copy(alpha = 0.12f),
+                        title = "达成率与绝赞计算器",
+                        subtitle = "推导各判定扣分比例、数学合法性校验与绝赞细分反推",
+                        badge = "推荐",
+                        onClick = {
+                            onDismiss()
+                            onOpenCalculator()
+                        }
+                    )
+                    MoreActionItem(
+                        icon = "📑",
+                        iconBg = Color(0xFF2563EB).copy(alpha = 0.12f),
+                        title = "添加到合集",
+                        subtitle = "将当前谱面加入已有合集",
+                        onClick = { pickingCollection = true }
+                    )
+                }
             }
         }
     }

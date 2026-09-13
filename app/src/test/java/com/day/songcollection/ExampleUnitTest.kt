@@ -25,14 +25,32 @@ class ExampleUnitTest {
     @Test
     fun testViewModelState() {
         val viewModel = MainViewModel()
-        assertEquals(MainTab.COLLECTION, viewModel.activeTab.value)
-
-        viewModel.setTab(MainTab.SEARCH)
         assertEquals(MainTab.SEARCH, viewModel.activeTab.value)
 
-        val song = Song(id = "8", title = "True Love Song", artist = "Kai", bpm = 150, genre = "maimai", version = "maimai")
+        viewModel.setTab(MainTab.COLLECTION)
+        assertEquals(MainTab.COLLECTION, viewModel.activeTab.value)
+
+        val song = Song(
+            id = "8",
+            title = "True Love Song",
+            artist = "Kai",
+            bpm = 150,
+            genre = "maimai",
+            version = "maimai",
+            charts = listOf(
+                com.day.songcollection.model.Chart("8", com.day.songcollection.model.Difficulty.BASIC, com.day.songcollection.model.ChartType.DX, "4", 4.0),
+                com.day.songcollection.model.Chart("8", com.day.songcollection.model.Difficulty.MASTER, com.day.songcollection.model.ChartType.DX, "12", 12.4)
+            )
+        )
         viewModel.selectSong(song)
         assertEquals(song, viewModel.selectedSong.value)
+        assertEquals(com.day.songcollection.model.Difficulty.MASTER, viewModel.detailSelectedDifficulty.value)
+        assertEquals(com.day.songcollection.model.ChartType.DX, viewModel.detailSelectedChartType.value)
+
+        viewModel.setDetailDifficulty(com.day.songcollection.model.Difficulty.REMASTER)
+        assertEquals(com.day.songcollection.model.Difficulty.MASTER, viewModel.detailSelectedDifficulty.value)
+        viewModel.setDetailDifficulty(com.day.songcollection.model.Difficulty.BASIC)
+        assertEquals(com.day.songcollection.model.Difficulty.BASIC, viewModel.detailSelectedDifficulty.value)
 
         viewModel.clearSelectedSong()
         assertNull(viewModel.selectedSong.value)

@@ -180,7 +180,7 @@ class ScoreRepository(
                 dxScore = item.optInt("dx_score"),
                 dxRating = item.optInt("dx_rating"),
                 type = type,
-                isPlayed = true,
+                isPlayed = item.playedFlag(),
                 playCount = if (item.has("play_count")) item.optInt("play_count") else null,
                 diffId = rawId
             )
@@ -205,6 +205,12 @@ class ScoreRepository(
                 playCount = 0,
                 diffId = parts.id
             )
+        }
+
+        // ponytail: 0/0/0 rows were stored as played; re-sync not required
+        private fun JSONObject.playedFlag(): Boolean {
+            if (has("is_played") && !isNull("is_played") && !optBoolean("is_played")) return false
+            return optDouble("achievements", 0.0) > 0.0 || optInt("dx_score") > 0 || optInt("play_count") > 0
         }
 
         private fun usagiRate(item: JSONObject): String {
@@ -247,7 +253,7 @@ class ScoreRepository(
                     dxScore = s.optInt("dx_score"),
                     dxRating = s.optInt("dx_rating"),
                     type = s.optString("type"),
-                    isPlayed = s.optBoolean("is_played", true),
+                    isPlayed = s.playedFlag(),
                     playCount = if (s.has("play_count") && !s.isNull("play_count")) s.optInt("play_count") else null,
                     diffId = if (s.has("diff_id") && !s.isNull("diff_id")) s.optInt("diff_id") else null
                 )

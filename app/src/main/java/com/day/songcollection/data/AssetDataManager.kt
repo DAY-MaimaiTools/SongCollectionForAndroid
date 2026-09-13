@@ -69,34 +69,49 @@ object AssetDataManager {
         }
     }
 
-    fun loadTags(context: Context): Pair<List<TagGroupItem>, List<TagItem>> {
+    fun loadTagIndex(context: Context): TagIndex = try {
+        parseTagData(context.assets.open("data/tag_data.json").bufferedReader().use { it.readText() })
+    } catch (_: Exception) {
+        TagIndex()
+    }
+
+    fun parseTagData(jsonString: String): TagIndex {
         return try {
-            val jsonString = context.assets.open("data/tag_data.json").bufferedReader().use { it.readText() }
             val root = JSONObject(jsonString)
             val groupsArray = root.optJSONArray("tagGroups") ?: JSONArray()
-            val groups = mutableListOf<TagGroupItem>()
+            val groups = ArrayList<TagGroupItem>(groupsArray.length())
             for (i in 0 until groupsArray.length()) {
                 val g = groupsArray.getJSONObject(i)
                 val id = g.optInt("id")
                 val loc = g.optJSONObject("localized_name")
                 val name = loc?.optString("zh-Hans") ?: g.optString("name", "分类$id")
-                groups.add(TagGroupItem(id = id, name = name))
+                groups.add(TagGroupItem(id = id, name = name, color = g.optString("color", "#94A3B8")))
             }
             val tagsArray = root.optJSONArray("tags") ?: JSONArray()
-            val tags = mutableListOf<TagItem>()
+            val tagsById = HashMap<Int, TagItem>(tagsArray.length())
             for (i in 0 until tagsArray.length()) {
                 val t = tagsArray.getJSONObject(i)
+                val name = t.optJSONObject("localized_name")?.optString("zh-Hans").orEmpty()
+                    .ifEmpty { t.optString("name") }
+                if (name.isEmpty()) continue
                 val id = t.optInt("id")
-                val gid = t.optInt("group_id")
-                val loc = t.optJSONObject("localized_name")
-                val name = loc?.optString("zh-Hans") ?: t.optString("name", "")
-                if (name.isNotEmpty()) {
-                    tags.add(TagItem(id = id, name = name, groupId = gid))
-                }
+                tagsById[id] = TagItem(
+                    id = id,
+                    name = name,
+                    groupId = t.optInt("group_id"),
+                    description = t.optJSONObject("localized_description")?.optString("zh-Hans").orEmpty()
+                )
             }
-            groups to tags
-        } catch (e: Exception) {
-            emptyList<TagGroupItem>() to emptyList<TagItem>()
+            val songsArray = root.optJSONArray("tagSongs") ?: JSONArray()
+            val chartTagIds = HashMap<String, MutableList<Int>>()
+            for (i in 0 until songsArray.length()) {
+                val s = songsArray.getJSONObject(i)
+                val key = "${s.optString("song_id")}|${s.optString("sheet_type")}|${s.optString("sheet_difficulty")}"
+                chartTagIds.getOrPut(key) { mutableListOf() }.add(s.optInt("tag_id"))
+            }
+            TagIndex(groups, tagsById, chartTagIds)
+        } catch (_: Exception) {
+            TagIndex()
         }
     }
 

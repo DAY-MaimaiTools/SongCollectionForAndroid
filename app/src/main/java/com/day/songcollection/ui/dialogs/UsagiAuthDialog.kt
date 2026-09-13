@@ -2,6 +2,7 @@ package com.day.songcollection.ui.dialogs
 
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.day.songcollection.MainActivity
+import com.day.songcollection.data.extractUsagiUuid
 import com.day.songcollection.theme.SongTheme
 import com.day.songcollection.viewmodel.MainViewModel
 import kotlinx.coroutines.launch
@@ -41,9 +44,52 @@ fun UsagiAuthDialog(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var errorCode by remember { mutableStateOf<String?>(null) }
     var nfcNoticeVisible by remember { mutableStateOf(false) }
+    var nfcNotice by remember { mutableStateOf("请将 UsagiCard 贴近设备 NFC 识别区域...") }
 
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
+    val activity = context as? MainActivity
+
+    DisposableEffect(activity) {
+        activity?.setNfcListening(true)
+        onDispose { activity?.setNfcListening(false) }
+    }
+
+    fun startSync(uuid: String) {
+        isSyncing = true
+        errorMessage = null
+        errorCode = null
+        coroutineScope.launch {
+            val result = viewModel.syncUsagi(uuid, rememberCredential)
+            isSyncing = false
+            result.fold(
+                onSuccess = { onDismiss() },
+                onFailure = { err ->
+                    errorMessage = err.message ?: "请求 Usagi API 失败，请检查 UUID 是否有效"
+                    errorCode = "ERR_INVALID_UUID"
+                }
+            )
+        }
+    }
+
+    LaunchedEffect(activity) {
+        activity ?: return@LaunchedEffect
+        activity.nfcPayloads.collect { raw ->
+            val uuid = extractUsagiUuid(raw)
+            if (uuid == null) {
+                errorMessage = "无效的UsagiCard"
+                errorCode = "ERR_INVALID_NFC"
+                nfcNotice = "读取失败，请重试贴卡"
+                nfcNoticeVisible = true
+            } else {
+                uuidInput = uuid
+                errorMessage = null
+                nfcNotice = "读取成功：$uuid"
+                nfcNoticeVisible = true
+                if (!isSyncing) startSync(uuid)
+            }
+        }
+    }
 
     Dialog(
         onDismissRequest = {
@@ -239,7 +285,11 @@ fun UsagiAuthDialog(
                                     lineHeight = 15.sp
                                 )
                                 Text(
-                                    text = "实体卡感应读取（暂未开放，请手动输入）",
+                                    text = if (activity?.isNfcSupported() == true) {
+                                        "贴卡后自动填入 UUID 并同步"
+                                    } else {
+                                        "当前设备不支持 NFC，请手动输入"
+                                    },
                                     fontSize = 9.5.sp,
                                     color = SongTheme.colors.textSubtle
                                 )
@@ -253,7 +303,25 @@ fun UsagiAuthDialog(
                                 .background(SongTheme.colors.bgCard)
                                 .border(1.dp, SongTheme.colors.border, RoundedCornerShape(6.dp))
                                 .clickable {
-                                    nfcNoticeVisible = true
+                                    when {
+                                        activity?.isNfcSupported() != true -> {
+                                            nfcNotice = "当前设备不支持 NFC，请手动输入 UUID"
+                                            nfcNoticeVisible = true
+                                        }
+                                        activity?.isNfcEnabled() != true -> {
+                                            nfcNotice = "请先在系统设置中打开 NFC"
+                                            nfcNoticeVisible = true
+                                            try {
+                                                context.startActivity(Intent(Settings.ACTION_NFC_SETTINGS))
+                                            } catch (_: Exception) {
+                                            }
+                                        }
+                                        else -> {
+                                            nfcNotice = "请将 UsagiCard 贴近设备 NFC 识别区域..."
+                                            nfcNoticeVisible = true
+                                            activity?.setNfcListening(true)
+                                        }
+                                    }
                                 }
                                 .padding(horizontal = 8.dp, vertical = 5.dp),
                             contentAlignment = Alignment.Center
@@ -279,7 +347,7 @@ fun UsagiAuthDialog(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "ℹ️ NFC 读入功能正在开发中，当前请直接在上方输入框粘贴或手动填写您的兔卡 UUID。",
+                                text = "ℹ️ $nfcNotice",
                                 fontSize = 10.5.sp,
                                 color = SongTheme.colors.primary,
                                 lineHeight = 14.sp,
@@ -317,8 +385,7 @@ fun UsagiAuthDialog(
                         colors = CheckboxDefaults.colors(
                             checkedColor = SongTheme.colors.primary,
                             checkmarkColor = Color.White
-                        ),
-                        modifier = Modifier.size(20.dp)
+                        )
                     )
                     Text(
                         text = "记住凭证（保存在本地存储中）",
@@ -448,22 +515,7 @@ fun UsagiAuthDialog(
                                         errorCode = "ERR_EMPTY_UUID"
                                         return@clickable
                                     }
-                                    isSyncing = true
-                                    errorMessage = null
-                                    errorCode = null
-                                    coroutineScope.launch {
-                                        val result = viewModel.syncUsagi(trimmed, rememberCredential)
-                                        isSyncing = false
-                                        result.fold(
-                                            onSuccess = {
-                                                onDismiss()
-                                            },
-                                            onFailure = { err ->
-                                                errorMessage = err.message ?: "请求 Usagi API 失败，请检查 UUID 是否有效"
-                                                errorCode = "ERR_INVALID_UUID"
-                                            }
-                                        )
-                                    }
+                                    startSync(trimmed)
                                 }
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                             contentAlignment = Alignment.Center

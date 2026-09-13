@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -126,7 +128,12 @@ fun CollectionScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         if (useFitConstant) {
-                            Text(text = "✓", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(10.dp)
+                            )
                         }
                     }
                     Text(
@@ -190,16 +197,9 @@ fun CollectionScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        val sortLabel = when (sortState.field) {
-                            com.day.songcollection.model.SortField.CONSTANT -> "定数"
-                            com.day.songcollection.model.SortField.ACHIEVEMENT -> "达成率"
-                            com.day.songcollection.model.SortField.DX_SCORE -> "DX分"
-                            com.day.songcollection.model.SortField.PLAY_COUNT -> "PC"
-                            com.day.songcollection.model.SortField.TITLE -> "曲名"
-                        }
                         val dirArrow = if (sortState.direction == com.day.songcollection.model.SortDirection.DESC) "↓" else "↑"
                         Text(
-                            text = "$sortLabel $dirArrow",
+                            text = "${sortState.field.shortLabel} $dirArrow",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                             color = SongTheme.colors.textMain

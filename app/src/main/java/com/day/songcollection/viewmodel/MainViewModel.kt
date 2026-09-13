@@ -6,9 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.day.songcollection.SongCollectionApp
 import com.day.songcollection.data.AssetDataManager
 import com.day.songcollection.data.analyticsOf
+import com.day.songcollection.data.dxScoreRadio
 import com.day.songcollection.data.model.SEARCH_DEBOUNCE_MS
 import com.day.songcollection.data.model.ScoreSource
 import com.day.songcollection.data.parseScoreId
+import com.day.songcollection.data.scoreUniId
 import com.day.songcollection.data.summarizeCollection
 import com.day.songcollection.data.toUiSong
 import com.day.songcollection.data.toUserScore
@@ -41,14 +43,13 @@ class MainViewModel(
     val mapRegions: StateFlow<List<MapRegionItem>> = MutableStateFlow(
         application?.let { AssetDataManager.loadMapRegions(it) } ?: emptyList()
     ).asStateFlow()
-    val tagData: StateFlow<Pair<List<TagGroupItem>, List<TagItem>>> = MutableStateFlow(
-        application?.let { AssetDataManager.loadTags(it) } ?: (emptyList<TagGroupItem>() to emptyList<TagItem>())
-    ).asStateFlow()
+    private val tagIndex: TagIndex =
+        application?.let { AssetDataManager.loadTagIndex(it) } ?: TagIndex()
     val allSongCharts: StateFlow<List<BatchImportChartItem>> = MutableStateFlow(
         application?.let { AssetDataManager.loadAllSongCharts(it) } ?: emptyList()
     ).asStateFlow()
 
-    private val _activeTab = MutableStateFlow(MainTab.COLLECTION)
+    private val _activeTab = MutableStateFlow(MainTab.SEARCH)
     val activeTab: StateFlow<MainTab> = _activeTab.asStateFlow()
 
     private val _themeMode = MutableStateFlow(app()?.prefs?.themeMode ?: "system")
@@ -262,12 +263,22 @@ class MainViewModel(
         if (score != null) {
             _detailSelectedDifficulty.value = score.difficulty
             _detailSelectedChartType.value = score.chartType
-        } else {
-            val first = song.charts.firstOrNull()
-            _detailSelectedDifficulty.value = first?.difficulty ?: Difficulty.MASTER
-            _detailSelectedChartType.value = first?.chartType ?: ChartType.DX
+            return
         }
+        val type = when {
+            song.hasChartType(ChartType.DX) -> ChartType.DX
+            song.hasChartType(ChartType.STANDARD) -> ChartType.STANDARD
+            else -> song.charts.firstOrNull()?.chartType ?: ChartType.DX
+        }
+        _detailSelectedChartType.value = type
+        _detailSelectedDifficulty.value =
+            song.chart(type, Difficulty.MASTER)?.difficulty
+                ?: song.charts.firstOrNull { it.chartType == type }?.difficulty
+                ?: Difficulty.MASTER
     }
+
+    fun chartTagGroups(title: String, type: ChartType, diff: Difficulty): List<Pair<TagGroupItem, List<TagItem>>> =
+        tagIndex.groupsFor(title, type, diff)
 
     fun clearSelectedSong() {
         _selectedSong.value = null
@@ -398,11 +409,40 @@ class MainViewModel(
     }
 
     fun setDetailDifficulty(diff: Difficulty) {
-        _detailSelectedDifficulty.value = diff
+        val song = _selectedSong.value ?: return
+        if (song.chart(_detailSelectedChartType.value, diff) != null) {
+            _detailSelectedDifficulty.value = diff
+        }
     }
 
     fun setDetailChartType(type: ChartType) {
         _detailSelectedChartType.value = type
+        val song = _selectedSong.value ?: return
+        if (song.chart(type, _detailSelectedDifficulty.value) != null) return
+        _detailSelectedDifficulty.value =
+            song.charts.firstOrNull { it.chartType == type }?.difficulty
+                ?: _detailSelectedDifficulty.value
+    }
+
+    fun addScoreToCollection(collectionName: String, song: Song, chart: Chart) {
+        val repo = app()?.collectionRepository ?: return
+        val id = if (chart.chartType == ChartType.UTAGE) {
+            chart.diffId ?: song.id.toIntOrNull()
+        } else {
+            song.id.toIntOrNull()
+        } ?: return
+        val scoreId = scoreUniId(id, chart.chartType.toScoreType(), chart.levelIndex)
+        if (!repo.addScore(collectionName, scoreId)) {
+            _snackbarMessage.value = "添加失败，该曲目已在合集当中"
+            return
+        }
+        refreshCollections()
+        val played = scoreForChart(song, chart.chartType, chart.difficulty)?.isPlayed == true
+        _snackbarMessage.value = if (played) {
+            "已成功添加至合集「$collectionName」"
+        } else {
+            "已以未游玩状态添加至合集「$collectionName」"
+        }
     }
 
     fun setDetailSource(source: String) {
@@ -424,6 +464,11 @@ class MainViewModel(
                     val app = app() ?: return@launch
                     _snackbarMessage.value = "正在检查曲目更新..."
                     val result = app.updateCatalog()
+                    if (result.getOrNull() == true) {
+                        withContext(Dispatchers.IO) { rebuildCatalogUi() }
+                        refreshCollections()
+                        runSearch(_searchQuery.value)
+                    }
                     _snackbarMessage.value = result.fold(
                         onSuccess = { if (it) "曲目数据已更新" else "曲目数据已是最新" },
                         onFailure = { "更新失败：${it.message}" }
@@ -643,7 +688,7 @@ class MainViewModel(
     )
 }
 
-private fun filterCollection(
+internal fun filterCollection(
     songs: List<Song>,
     luceneIds: Set<Int>?,
     filter: FilterState,
@@ -694,22 +739,29 @@ private fun filterCollection(
         }
     }
     list = list.filter { song ->
-        val score = song.userScore
-        val chart = if (score != null) song.chart(score.chartType, score.difficulty) else song.charts.firstOrNull()
+        val chart = chartOf(song)
         val constant = if (fitConstant) (chart?.fitConstant ?: 0.0) else (chart?.officialConstant ?: 0.0)
         constant in filter.minConstant.toDouble()..filter.maxConstant.toDouble()
     }
-    fun constantOf(song: Song): Double {
-        val score = song.userScore
-        val chart = if (score != null) song.chart(score.chartType, score.difficulty) else song.charts.firstOrNull()
-        return if (fitConstant) chart?.fitConstant ?: 0.0 else chart?.officialConstant ?: 0.0
+    fun <T : Comparable<T>> ordered(sel: (Song) -> T) =
+        if (sort.direction == SortDirection.DESC) list.sortedByDescending(sel) else list.sortedBy(sel)
+    return when (sort.field) {
+        SortField.CONSTANT -> ordered { chartOf(it)?.officialConstant ?: 0.0 }
+        SortField.FIT_CONSTANT -> ordered { chartOf(it)?.fitConstant ?: 0.0 }
+        SortField.FIT_DELTA -> ordered { kotlin.math.abs(chartOf(it)?.fitDelta ?: 0.0) }
+        SortField.ACHIEVEMENT -> ordered { it.userScore?.achievement ?: 0.0 }
+        SortField.DX_SCORE -> ordered { dxScoreRadioOf(it) }
+        SortField.PLAY_COUNT -> ordered { it.userScore?.playCount ?: 0 }
+        SortField.TITLE -> ordered { it.title }
     }
-    list = when (sort.field) {
-        SortField.CONSTANT -> if (sort.direction == SortDirection.DESC) list.sortedByDescending(::constantOf) else list.sortedBy(::constantOf)
-        SortField.ACHIEVEMENT -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.userScore?.achievement ?: 0.0 } else list.sortedBy { it.userScore?.achievement ?: 0.0 }
-        SortField.DX_SCORE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.userScore?.dxScore ?: 0 } else list.sortedBy { it.userScore?.dxScore ?: 0 }
-        SortField.PLAY_COUNT -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.userScore?.playCount ?: 0 } else list.sortedBy { it.userScore?.playCount ?: 0 }
-        SortField.TITLE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.title } else list.sortedBy { it.title }
-    }
-    return list
+}
+
+private fun chartOf(song: Song): Chart? {
+    val score = song.userScore
+    return if (score != null) song.chart(score.chartType, score.difficulty) else song.charts.firstOrNull()
+}
+
+private fun dxScoreRadioOf(song: Song): Double {
+    val score = song.userScore ?: return 0.0
+    return dxScoreRadio(score.dxScore, (chartOf(song)?.notes?.totalNotes ?: 0) * 3)
 }

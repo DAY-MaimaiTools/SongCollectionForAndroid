@@ -43,40 +43,45 @@ fun analyticsOf(name: String, songs: List<Song>): AnalyticsOverview {
         return MedalCountItem(label, count, p, v)
     }
     val avg = if (played.isEmpty()) 0.0 else played.map { it.achievement }.average()
+    // ponytail: cumulative or-better; exclusive buckets if a histogram is needed
+    fun rankAtLeast(min: Rank) = played.count { it.rank.ordinal <= min.ordinal }
+    fun comboAtLeast(min: ComboMedal) = played.count { it.comboMedal.ordinal >= min.ordinal }
+    fun syncAtLeast(min: SyncMedal) = played.count { it.syncMedal.ordinal >= min.ordinal }
+    fun starsAtLeast(n: Int) = played.count { it.dxStars >= n }
     return AnalyticsOverview(
         collectionName = "$name ($total)",
         songCount = total,
         avgAchievement = avg,
         totalPlayCount = played.sumOf { it.playCount },
-        sssPlusRate = pct(played.count { it.rank == Rank.SSS_PLUS }).first,
+        sssPlusRate = pct(rankAtLeast(Rank.SSS_PLUS)).first,
         rankDistribution = listOf(
-            rankItem("SSS+", played.count { it.rank == Rank.SSS_PLUS }),
-            rankItem("SSS", played.count { it.rank == Rank.SSS }),
-            rankItem("SS+", played.count { it.rank == Rank.SS_PLUS }),
-            rankItem("SS", played.count { it.rank == Rank.SS }),
-            rankItem("S+", played.count { it.rank == Rank.S_PLUS || it.rank == Rank.S }),
-            rankItem("S以下", played.count { it.rank in setOf(Rank.A, Rank.B, Rank.C, Rank.D) })
+            rankItem("SSS+", rankAtLeast(Rank.SSS_PLUS)),
+            rankItem("SSS", rankAtLeast(Rank.SSS)),
+            rankItem("SS+", rankAtLeast(Rank.SS_PLUS)),
+            rankItem("SS", rankAtLeast(Rank.SS)),
+            rankItem("S+", rankAtLeast(Rank.S)),
+            rankItem("S以下", played.count { it.rank.ordinal > Rank.S.ordinal })
         ),
         apFcStats = listOf(
-            medalItem("AP+", played.count { it.comboMedal == ComboMedal.AP_PLUS }),
-            medalItem("AP", played.count { it.comboMedal == ComboMedal.AP }),
-            medalItem("FC+", played.count { it.comboMedal == ComboMedal.FC_PLUS }),
-            medalItem("FC", played.count { it.comboMedal == ComboMedal.FC }),
+            medalItem("AP+", comboAtLeast(ComboMedal.AP_PLUS)),
+            medalItem("AP", comboAtLeast(ComboMedal.AP)),
+            medalItem("FC+", comboAtLeast(ComboMedal.FC_PLUS)),
+            medalItem("FC", comboAtLeast(ComboMedal.FC)),
             medalItem("未FC", songs.count { it.userScore?.comboMedal == ComboMedal.NONE || it.userScore == null })
         ),
         syncStats = listOf(
-            medalItem("FDX+", played.count { it.syncMedal == SyncMedal.FDX_PLUS }),
-            medalItem("FDX", played.count { it.syncMedal == SyncMedal.FDX }),
-            medalItem("FS+", played.count { it.syncMedal == SyncMedal.FS_PLUS }),
-            medalItem("FS", played.count { it.syncMedal == SyncMedal.FS }),
-            medalItem("Sync", played.count { it.syncMedal == SyncMedal.SYNC })
+            medalItem("FDX+", syncAtLeast(SyncMedal.FDX_PLUS)),
+            medalItem("FDX", syncAtLeast(SyncMedal.FDX)),
+            medalItem("FS+", syncAtLeast(SyncMedal.FS_PLUS)),
+            medalItem("FS", syncAtLeast(SyncMedal.FS)),
+            medalItem("Sync", syncAtLeast(SyncMedal.SYNC))
         ),
         dxStarStats = listOf(
-            medalItem("5★", played.count { it.dxStars == 5 }),
-            medalItem("4★", played.count { it.dxStars == 4 }),
-            medalItem("3★", played.count { it.dxStars == 3 }),
-            medalItem("2★", played.count { it.dxStars == 2 }),
-            medalItem("1★", played.count { it.dxStars == 1 })
+            medalItem("5★", starsAtLeast(5)),
+            medalItem("4★", starsAtLeast(4)),
+            medalItem("3★", starsAtLeast(3)),
+            medalItem("2★", starsAtLeast(2)),
+            medalItem("1★", starsAtLeast(1))
         )
     )
 }

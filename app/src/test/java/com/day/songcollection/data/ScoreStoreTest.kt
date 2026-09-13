@@ -106,6 +106,36 @@ class ScoreStoreTest {
     }
 
     @Test
+    fun convertUsagiMarksZeroScoreUnplayed() {
+        val songs = songRepo()
+        val arr = JSONArray()
+            .put(
+                JSONObject()
+                    .put("id", 8)
+                    .put("type", "standard")
+                    .put("level_index", 3)
+                    .put("title", "True Love Song")
+                    .put("achievements", 0)
+                    .put("dx_score", 0)
+                    .put("play_count", 0)
+                    .put("rate", 13)
+            )
+            .put(
+                JSONObject()
+                    .put("id", 8)
+                    .put("type", "standard")
+                    .put("level_index", 2)
+                    .put("title", "True Love Song")
+                    .put("achievements", 0)
+                    .put("dx_score", 0)
+                    .put("is_played", true)
+            )
+        val converted = ScoreRepository.convertUsagi(arr, songs.getAllSongs().associateBy { it.id })
+        assertFalse(converted["8_standard_3"]!!.isPlayed)
+        assertFalse(converted["8_standard_2"]!!.isPlayed)
+    }
+
+    @Test
     fun collectionReplaceList() {
         val c = CollectionRepository(LocalJsonStore(tmp.root))
         c.ensureLoaded()
