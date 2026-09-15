@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,7 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -22,7 +20,7 @@ import com.day.songcollection.model.DataSourceItem
 import com.day.songcollection.model.SourceStatus
 import com.day.songcollection.theme.SongTheme
 import com.day.songcollection.ui.components.SettingsTopAppBar
-import com.day.songcollection.ui.dialogs.UsagiAuthDialog
+import com.day.songcollection.ui.dialogs.DataSourceAuthDialog
 import com.day.songcollection.viewmodel.MainViewModel
 
 @Composable
@@ -33,8 +31,7 @@ fun SettingsScreen(
     val dataSources by viewModel.dataSources.collectAsState()
     val scoreProviders by viewModel.scoreProviders.collectAsState()
     val cloudSyncState by viewModel.cloudSyncState.collectAsState()
-    val usagiUuid by viewModel.usagiUuid.collectAsState()
-    val showUsagiAuthDialog by viewModel.showUsagiAuthDialog.collectAsState()
+    val authDialogSource by viewModel.authDialogSource.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
 
     Column(
@@ -191,18 +188,8 @@ fun SettingsScreen(
                 scoreProviders.forEach { item ->
                     DataSourceCard(
                         item = item,
-                        onAction = {
-                            if (item.id == "usagi_card" || item.id == "usagi") {
-                                viewModel.showUsagiAuth(true)
-                            } else {
-                                viewModel.syncScoreProvider(item)
-                            }
-                        },
-                        onClick = {
-                            if (item.id == "usagi_card" || item.id == "usagi") {
-                                viewModel.showUsagiAuth(true)
-                            }
-                        }
+                        onAction = { viewModel.syncScoreProvider(item) },
+                        onClick = { viewModel.showScoreAuth(item.id) }
                     )
                 }
             }
@@ -304,10 +291,11 @@ fun SettingsScreen(
         }
     }
 
-    if (showUsagiAuthDialog) {
-        UsagiAuthDialog(
+    authDialogSource?.let { sourceId ->
+        DataSourceAuthDialog(
+            sourceId = sourceId,
             viewModel = viewModel,
-            onDismiss = { viewModel.showUsagiAuth(false) }
+            onDismiss = { viewModel.showScoreAuth(null) }
         )
     }
 }

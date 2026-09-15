@@ -24,18 +24,20 @@ val USAGI_RATE = arrayOf("sssp", "sss", "ssp", "ss", "sp", "s", "aaa", "aa", "a"
 val USAGI_FC = arrayOf("app", "ap", "fcp", "fc")
 val USAGI_FS = arrayOf("sync", "fs", "fsp", "fsd", "fsdp")
 
-fun interface UsagiScoreApi {
-    fun fetchScores(uuid: String): Result<JSONArray>
+fun interface ScoreSourceApi {
+    fun fetchScores(credential: String): Result<JSONArray>
 }
+
+typealias UsagiScoreApi = ScoreSourceApi
 
 class HttpUsagiScoreApi(
     private val baseUrl: String = BuildConfig.API_BASE_URL
-) : UsagiScoreApi {
-    override fun fetchScores(uuid: String): Result<JSONArray> {
+) : ScoreSourceApi {
+    override fun fetchScores(credential: String): Result<JSONArray> {
         if (baseUrl.isBlank()) return Result.failure(IllegalStateException("API_BASE_URL empty"))
-        if (uuid.isBlank()) return Result.failure(IllegalArgumentException("请填写 Usagi UUID"))
+        if (credential.isBlank()) return Result.failure(IllegalArgumentException("请填写 Usagi UUID"))
         return try {
-            val conn = URL("$baseUrl/maimai/usagi/scores?uuid=$uuid").openConnection() as HttpURLConnection
+            val conn = URL("$baseUrl/maimai/usagi/scores?uuid=$credential").openConnection() as HttpURLConnection
             conn.connectTimeout = 15000
             conn.readTimeout = 30000
             conn.requestMethod = "GET"
@@ -58,11 +60,80 @@ class HttpUsagiScoreApi(
     }
 }
 
+class HttpLxnsScoreApi(
+    private val baseUrl: String = BuildConfig.API_BASE_URL
+) : ScoreSourceApi {
+    override fun fetchScores(credential: String): Result<JSONArray> {
+        if (baseUrl.isBlank()) return Result.failure(IllegalStateException("API_BASE_URL empty"))
+        if (credential.isBlank()) return Result.failure(IllegalArgumentException("请填写落雪 API 密钥"))
+        val body = httpGet("$baseUrl/maimai/lxns", mapOf("Authorization" to credential))
+            .getOrElse { return Result.failure(it) }
+        return parseScoreArray(body, "data")
+    }
+}
+
+class HttpDivingFishScoreApi(
+    private val baseUrl: String = BuildConfig.API_BASE_URL
+) : ScoreSourceApi {
+    override fun fetchScores(credential: String): Result<JSONArray> {
+        if (baseUrl.isBlank()) return Result.failure(IllegalStateException("API_BASE_URL empty"))
+        if (credential.isBlank()) return Result.failure(IllegalArgumentException("请填写水鱼导入 Token"))
+        val body = httpGet("$baseUrl/maimai/fish", mapOf("Authorization" to credential))
+            .getOrElse { return Result.failure(it) }
+        return parseScoreArray(body, "records")
+    }
+}
+
+private fun httpGet(url: String, headers: Map<String, String> = emptyMap(), readTimeoutMs: Int = 60000): Result<String> {
+    return try {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 15000
+        conn.readTimeout = readTimeoutMs
+        conn.requestMethod = "GET"
+        conn.setRequestProperty("Accept", "application/json")
+        headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        conn.disconnect()
+        if (code !in 200..299) Result.failure(IllegalStateException(httpErrorMessage(code, body)))
+        else Result.success(body)
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+}
+
+private fun httpErrorMessage(code: Int, body: String): String {
+    val parsed = runCatching { JSONObject(body) }.getOrNull()
+    val msg = parsed?.optString("message")?.ifEmpty { null }
+        ?: parsed?.optString("detail")?.ifEmpty { null }
+        ?: parsed?.optString("msg")?.ifEmpty { null }
+    return msg ?: body.trim().take(160).ifBlank { "HTTP $code" }
+}
+
+private fun parseScoreArray(body: String, vararg keys: String): Result<JSONArray> {
+    val trimmed = body.trim()
+    if (trimmed.startsWith("[")) return Result.success(JSONArray(trimmed))
+    val obj = runCatching { JSONObject(trimmed) }.getOrElse {
+        return Result.failure(IllegalStateException("invalid payload"))
+    }
+    if (obj.has("success") && !obj.optBoolean("success")) {
+        val msg = obj.optString("message").ifEmpty { "请求失败 code:${obj.optInt("code")}" }
+        return Result.failure(IllegalStateException(msg))
+    }
+    for (key in keys) {
+        obj.optJSONArray(key)?.let { return Result.success(it) }
+    }
+    return Result.failure(IllegalStateException("invalid payload"))
+}
+
 class ScoreRepository(
     private val store: LocalJsonStore,
     private val songs: SongRepository,
     private val prefs: AppPreferences,
-    private val usagiApi: UsagiScoreApi = HttpUsagiScoreApi(),
+    private val usagiApi: ScoreSourceApi = HttpUsagiScoreApi(),
+    private val lxnsApi: ScoreSourceApi = HttpLxnsScoreApi(),
+    private val fishApi: ScoreSourceApi = HttpDivingFishScoreApi(),
     private val now: () -> Long = { System.currentTimeMillis() }
 ) {
     private val buckets = linkedMapOf(
@@ -116,22 +187,31 @@ class ScoreRepository(
 
     suspend fun fetch(source: ScoreSource, credential: String): Result<Int> = when (source) {
         ScoreSource.USAGI -> fetchUsagi(credential)
-        else -> Result.failure(UnsupportedOperationException("数据源 ${source.key} 暂未实现"))
+        ScoreSource.LXNS -> fetchLxns(credential)
+        ScoreSource.DIVINGFISH -> fetchDivingFish(credential)
+        ScoreSource.EMPTY -> Result.failure(IllegalArgumentException("empty source"))
     }
 
-    suspend fun fetchUsagi(uuid: String): Result<Int> = withContext(Dispatchers.IO) {
-        val arr = usagiApi.fetchScores(uuid).getOrElse { return@withContext Result.failure(it) }
-        val converted = convertUsagi(arr, songs.getAllSongs().associateBy { it.id })
-        buckets[ScoreSource.USAGI] = ScoreBucket(
-            list = converted,
-            updateTime = formatDate(Date(now())),
-            version = CURRENT_SCORE_VERSION
-        )
-        if (selected == ScoreSource.EMPTY) selected = ScoreSource.USAGI
-        persist()
-        prefs.setSelectedDatasource(selected.key)
-        Result.success(converted.size)
-    }
+    suspend fun fetchUsagi(uuid: String): Result<Int> = fetchInto(ScoreSource.USAGI, usagiApi, uuid)
+
+    suspend fun fetchLxns(token: String): Result<Int> = fetchInto(ScoreSource.LXNS, lxnsApi, token)
+
+    suspend fun fetchDivingFish(token: String): Result<Int> = fetchInto(ScoreSource.DIVINGFISH, fishApi, token)
+
+    private suspend fun fetchInto(source: ScoreSource, api: ScoreSourceApi, credential: String): Result<Int> =
+        withContext(Dispatchers.IO) {
+            val arr = api.fetchScores(credential).getOrElse { return@withContext Result.failure(it) }
+            val converted = convertAny(arr, songs.getAllSongs().associateBy { it.id })
+            buckets[source] = ScoreBucket(
+                list = converted,
+                updateTime = formatDate(Date(now())),
+                version = CURRENT_SCORE_VERSION
+            )
+            if (selected == ScoreSource.EMPTY) selected = source
+            persist()
+            prefs.setSelectedDatasource(selected.key)
+            Result.success(converted.size)
+        }
 
     fun persist() {
         val bucketObj = JSONObject()
@@ -148,40 +228,49 @@ class ScoreRepository(
     }
 
     companion object {
-        fun convertUsagi(arr: JSONArray, songMap: Map<Int, Song>): Map<String, Score> {
+        fun convertAny(arr: JSONArray, songMap: Map<Int, Song>): Map<String, Score> {
             val out = LinkedHashMap<String, Score>()
             for (i in 0 until arr.length()) {
                 val item = arr.optJSONObject(i) ?: continue
-                val rawId = item.optInt("id")
-                val type = item.optString("type")
+                val rawId = if (item.has("song_id")) item.optInt("song_id") else item.optInt("id")
+                val type = toLxnsType(item.optString("type"), item.optString("level_label"))
                 val song = songMap[toLxnsStyleId(rawId)] ?: songMap[rawId] ?: continue
-                val score = usagiToScore(item, song)
-                val keyId = if (type == "utage") rawId else toLxnsStyleId(rawId)
+                val score = toUniverseScore(item, song)
+                val keyId = if (score.type == "utage") rawId else toLxnsStyleId(rawId)
                 out[scoreUniId(keyId, score.type, score.levelIndex)] = score
             }
             return out
         }
 
-        fun usagiToScore(item: JSONObject, song: Song): Score {
-            val rawId = item.optInt("id")
-            val type = item.optString("type").ifEmpty { "dx" }
+        fun convertUsagi(arr: JSONArray, songMap: Map<Int, Song>): Map<String, Score> = convertAny(arr, songMap)
+
+        fun usagiToScore(item: JSONObject, song: Song): Score = toUniverseScore(item, song)
+
+        fun toUniverseScore(item: JSONObject, song: Song): Score {
+            val rawId = if (item.has("song_id")) item.optInt("song_id") else item.optInt("id")
+            val type = toLxnsType(item.optString("type"), item.optString("level_label"))
             val levelIndex = item.optInt("level_index")
             val diff = song.difficulty(type, levelIndex)
+            val playCount = if (item.has("play_count") && !item.isNull("play_count")) item.optInt("play_count") else null
             return Score(
                 id = toLxnsStyleId(rawId),
-                songName = item.optString("title").ifEmpty { song.title },
+                songName = item.optString("title").ifEmpty { item.optString("song_name").ifEmpty { song.title } },
                 achievements = item.optDouble("achievements", 0.0),
-                fc = usagiEnum(item, "fc", USAGI_FC),
-                fs = usagiEnum(item, "fs", USAGI_FS),
+                fc = fcFs(item, "fc", USAGI_FC),
+                fs = fcFs(item, "fs", USAGI_FS),
                 level = item.optString("level").ifEmpty { diff?.level ?: "0" },
                 levelIndex = levelIndex,
-                levelValue = item.optDouble("level_value", diff?.levelValue ?: 0.0),
-                rateType = usagiRate(item),
-                dxScore = item.optInt("dx_score"),
-                dxRating = item.optInt("dx_rating"),
-                type = type,
+                levelValue = when {
+                    item.has("ds") && !item.isNull("ds") -> item.optDouble("ds")
+                    item.has("level_value") && !item.isNull("level_value") -> item.optDouble("level_value")
+                    else -> diff?.levelValue ?: 0.0
+                },
+                rateType = rateType(item),
+                dxScore = if (item.has("dxScore")) item.optInt("dxScore") else item.optInt("dx_score"),
+                dxRating = if (item.has("ra")) item.optInt("ra") else item.optInt("dx_rating"),
+                type = type.ifEmpty { "dx" },
                 isPlayed = item.playedFlag(),
-                playCount = if (item.has("play_count")) item.optInt("play_count") else null,
+                playCount = playCount,
                 diffId = rawId
             )
         }
@@ -213,18 +302,21 @@ class ScoreRepository(
             return optDouble("achievements", 0.0) > 0.0 || optInt("dx_score") > 0 || optInt("play_count") > 0
         }
 
-        private fun usagiRate(item: JSONObject): String {
-            if (!item.has("rate") || item.isNull("rate")) return "d"
-            val idx = item.optInt("rate", -1)
-            return USAGI_RATE.getOrNull(idx) ?: "d"
+        private fun rateType(item: JSONObject): String {
+            if (item.has("rate") && !item.isNull("rate")) {
+                val raw = item.opt("rate")
+                if (raw is Number) return USAGI_RATE.getOrNull(raw.toInt()) ?: "d"
+                val text = raw?.toString().orEmpty()
+                if (text.isNotEmpty()) return text
+            }
+            return item.optString("rate_type").ifEmpty { "d" }
         }
 
-        private fun usagiEnum(item: JSONObject, key: String, table: Array<String>): String? {
+        private fun fcFs(item: JSONObject, key: String, table: Array<String>): String? {
             if (!item.has(key) || item.isNull(key)) return null
             val raw = item.opt(key) ?: return null
             if (raw is Number) return table.getOrNull(raw.toInt())
-            val text = raw.toString()
-            return text.ifEmpty { null }
+            return raw.toString().ifEmpty { null }
         }
 
         private fun parseBucket(obj: JSONObject?): ScoreBucket {

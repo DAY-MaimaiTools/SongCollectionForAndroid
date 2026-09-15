@@ -122,5 +122,10 @@ class ExampleUnitTest {
         )
         viewModel.syncScoreProvider(usagiItem)
         assertEquals(true, viewModel.showUsagiAuthDialog.value)
+        assertEquals("usagi_card", viewModel.authDialogSource.value)
+
+        val lxnsItem = usagiItem.copy(id = "lxns", name = "LXNS")
+        viewModel.syncScoreProvider(lxnsItem)
+        assertEquals("lxns", viewModel.authDialogSource.value)
     }
 }

@@ -126,6 +126,9 @@ class MainViewModel(
     private val _showUsagiAuthDialog = MutableStateFlow(false)
     val showUsagiAuthDialog: StateFlow<Boolean> = _showUsagiAuthDialog.asStateFlow()
 
+    private val _authDialogSource = MutableStateFlow<String?>(null)
+    val authDialogSource: StateFlow<String?> = _authDialogSource.asStateFlow()
+
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
@@ -406,6 +409,12 @@ class MainViewModel(
 
     fun showUsagiAuth(show: Boolean) {
         _showUsagiAuthDialog.value = show
+        _authDialogSource.value = if (show) "usagi" else null
+    }
+
+    fun showScoreAuth(sourceId: String?) {
+        _authDialogSource.value = sourceId
+        _showUsagiAuthDialog.value = sourceId == "usagi" || sourceId == "usagi_card"
     }
 
     fun setDetailDifficulty(diff: Difficulty) {
@@ -457,6 +466,15 @@ class MainViewModel(
         }
     }
 
+    fun credentialOf(sourceId: String): String {
+        val creds = app()?.prefs?.credentials ?: return ""
+        return when (sourceId) {
+            "lxns" -> creds.lxns
+            "divingfish", "diving_fish" -> creds.divingfish
+            else -> creds.usagi
+        }
+    }
+
     fun syncDataSource(item: DataSourceItem) {
         viewModelScope.launch {
             when (item.id) {
@@ -495,50 +513,67 @@ class MainViewModel(
     }
 
     fun syncScoreProvider(item: DataSourceItem) {
-        when (item.id) {
-            "usagi_card", "usagi" -> {
-                _showUsagiAuthDialog.value = true
-            }
-            else -> {
-                viewModelScope.launch {
-                    _snackbarMessage.value = "${item.name} 暂未实现"
-                }
-            }
-        }
+        showScoreAuth(item.id)
     }
 
-    suspend fun syncUsagi(uuid: String, remember: Boolean): Result<Int> {
+    suspend fun syncUsagi(uuid: String, remember: Boolean): Result<Int> =
+        syncScoreSource("usagi", uuid, remember)
+
+    suspend fun syncScoreSource(sourceId: String, credential: String, remember: Boolean): Result<Int> {
         val app = app() ?: return Result.failure(IllegalStateException("应用未初始化"))
-        val trimmed = uuid.trim()
+        val trimmed = credential.trim()
+        val source = scoreSourceOf(sourceId)
+        if (source == ScoreSource.EMPTY) {
+            return Result.failure(IllegalArgumentException("未知数据源"))
+        }
         if (trimmed.isEmpty()) {
-            return Result.failure(IllegalArgumentException("请填写 Usagi UUID"))
+            return Result.failure(IllegalArgumentException("请填写凭证"))
         }
-        _usagiUuid.value = trimmed
-        if (remember) {
-            app.prefs.setCredentials(app.prefs.credentials.copy(usagi = trimmed))
-        } else {
-            app.prefs.setCredentials(app.prefs.credentials.copy(usagi = ""))
+        val creds = app.prefs.credentials
+        val next = if (!remember) when (source) {
+            ScoreSource.USAGI -> creds.copy(usagi = "")
+            ScoreSource.LXNS -> creds.copy(lxns = "")
+            ScoreSource.DIVINGFISH -> creds.copy(divingfish = "")
+            ScoreSource.EMPTY -> creds
+        } else when (source) {
+            ScoreSource.USAGI -> creds.copy(usagi = trimmed)
+            ScoreSource.LXNS -> creds.copy(lxns = trimmed)
+            ScoreSource.DIVINGFISH -> creds.copy(divingfish = trimmed)
+            ScoreSource.EMPTY -> creds
         }
-        val result = app.scoreRepository.fetchUsagi(trimmed)
+        if (source == ScoreSource.USAGI) _usagiUuid.value = if (remember) trimmed else ""
+        app.prefs.setCredentials(next)
+        val result = app.scoreRepository.fetch(source, trimmed)
         result.fold(
             onSuccess = { count ->
                 _detailSelectedSource.value = app.scoreRepository.selected.key
                 refreshScoreProviders()
                 refreshCollections()
-                _snackbarMessage.value = "Usagi 同步成功，已更新 $count 条成绩"
+                _snackbarMessage.value = "${sourceLabel(source)} 同步成功，已更新 $count 条成绩"
             },
-            onFailure = {
-                // Keep the failure for caller dialog to inspect and display
-            }
+            onFailure = { }
         )
         return result
     }
 
     fun clearUsagiCredential() {
-        _usagiUuid.value = ""
+        clearScoreCredential("usagi")
+    }
+
+    fun clearScoreCredential(sourceId: String) {
         val app = app() ?: return
+        val source = scoreSourceOf(sourceId)
         viewModelScope.launch {
-            app.prefs.setCredentials(app.prefs.credentials.copy(usagi = ""))
+            val creds = app.prefs.credentials
+            app.prefs.setCredentials(
+                when (source) {
+                    ScoreSource.USAGI -> creds.copy(usagi = "")
+                    ScoreSource.LXNS -> creds.copy(lxns = "")
+                    ScoreSource.DIVINGFISH -> creds.copy(divingfish = "")
+                    ScoreSource.EMPTY -> creds
+                }
+            )
+            if (source == ScoreSource.USAGI) _usagiUuid.value = ""
             refreshScoreProviders()
             _snackbarMessage.value = "已清除历史凭证"
         }
@@ -617,35 +652,40 @@ class MainViewModel(
 
     private fun refreshScoreProviders() {
         val repo = app()?.scoreRepository
-        val usagi = repo?.bucket(ScoreSource.USAGI)
-        val usagiCount = usagi?.list?.size ?: 0
-        _scoreProviders.value = listOf(
-            DataSourceItem(
-                id = "lxns",
-                icon = "🌐",
-                name = "舞萌查分器 (LXNS API)",
-                status = SourceStatus.BINDING,
-                description = "暂未实现",
-                updateTime = "🕒 暂未实现",
-                actionText = "暂未实现"
-            ),
-            DataSourceItem(
-                id = "diving_fish",
-                icon = "🐟",
-                name = "水鱼查分器 (DivingFish)",
-                status = SourceStatus.BINDING,
-                description = "暂未实现",
-                updateTime = "🕒 暂未实现",
-                actionText = "暂未实现"
-            ),
-            DataSourceItem(
-                id = "usagi_card",
-                icon = "🐰",
-                name = "UsagiCard 兔卡查分器",
-                status = if (usagiCount > 0) SourceStatus.CONNECTED else SourceStatus.SUPPORTED,
-                description = "支持全量 PC 游玩次数统计及全曲目成绩同步",
-                updateTime = if (usagiCount > 0) "🕒 上次同步: ${usagi?.updateTime} · $usagiCount 条" else "🕒 尚未同步 · 填写 UUID 后同步",
+        fun card(
+            source: ScoreSource,
+            id: String,
+            icon: String,
+            name: String,
+            description: String,
+            emptyHint: String,
+            connectedStatus: SourceStatus
+        ): DataSourceItem {
+            val bucket = repo?.bucket(source)
+            val count = bucket?.list?.size ?: 0
+            return DataSourceItem(
+                id = id,
+                icon = icon,
+                name = name,
+                status = if (count > 0) SourceStatus.CONNECTED else connectedStatus,
+                description = description,
+                updateTime = if (count > 0) "🕒 上次同步: ${bucket?.updateTime} · $count 条" else emptyHint,
                 actionText = "同步成绩"
+            )
+        }
+        _scoreProviders.value = listOf(
+            card(
+                ScoreSource.LXNS, "lxns", "🌐", "舞萌查分器 (LXNS API)",
+                "落雪查分器全曲目成绩同步", "🕒 尚未同步 · 填写 API 密钥后同步", SourceStatus.BINDING
+            ),
+            card(
+                ScoreSource.DIVINGFISH, "diving_fish", "🐟", "水鱼查分器 (DivingFish)",
+                "水鱼查分器全曲目成绩同步", "🕒 尚未同步 · 填写导入 Token 后同步", SourceStatus.BINDING
+            ),
+            card(
+                ScoreSource.USAGI, "usagi_card", "🐰", "UsagiCard 兔卡查分器",
+                "支持全量 PC 游玩次数统计及全曲目成绩同步",
+                "🕒 尚未同步 · 填写 UUID 后同步", SourceStatus.SUPPORTED
             )
         )
         refreshSongSources()
@@ -682,10 +722,24 @@ class MainViewModel(
     )
 
     private fun defaultScoreProviders() = listOf(
-        DataSourceItem("lxns", "🌐", "舞萌查分器 (LXNS API)", SourceStatus.BINDING, "暂未实现", "🕒 暂未实现", "暂未实现"),
-        DataSourceItem("diving_fish", "🐟", "水鱼查分器 (DivingFish)", SourceStatus.BINDING, "暂未实现", "🕒 暂未实现", "暂未实现"),
+        DataSourceItem("lxns", "🌐", "落雪查分器 (LXNS API)", SourceStatus.BINDING, "落雪查分器", "🕒 尚未同步", "同步成绩"),
+        DataSourceItem("diving_fish", "🐟", "水鱼查分器 (DivingFish)", SourceStatus.BINDING, "水鱼查分器", "🕒 尚未同步", "同步成绩"),
         DataSourceItem("usagi_card", "🐰", "UsagiCard 兔卡查分器", SourceStatus.SUPPORTED, "支持 PC", "🕒 尚未同步", "同步成绩")
     )
+}
+
+internal fun scoreSourceOf(id: String): ScoreSource = when (id) {
+    "lxns" -> ScoreSource.LXNS
+    "diving_fish", "divingfish" -> ScoreSource.DIVINGFISH
+    "usagi_card", "usagi" -> ScoreSource.USAGI
+    else -> ScoreSource.EMPTY
+}
+
+private fun sourceLabel(source: ScoreSource): String = when (source) {
+    ScoreSource.LXNS -> "落雪"
+    ScoreSource.DIVINGFISH -> "水鱼"
+    ScoreSource.USAGI -> "Usagi"
+    ScoreSource.EMPTY -> "数据源"
 }
 
 internal fun filterCollection(

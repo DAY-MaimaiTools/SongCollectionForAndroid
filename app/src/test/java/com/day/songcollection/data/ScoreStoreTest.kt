@@ -136,6 +136,126 @@ class ScoreStoreTest {
     }
 
     @Test
+    fun convertFishAndLxnsToUniverseScore() = runBlocking {
+        val songs = songRepo()
+        val songMap = songs.getAllSongs().associateBy { it.id }
+        val fish = JSONArray().put(
+            JSONObject()
+                .put("song_id", 10008)
+                .put("title", "True Love Song")
+                .put("level", "12")
+                .put("level_index", 3)
+                .put("level_label", "Master")
+                .put("achievements", 100.5)
+                .put("fc", "ap")
+                .put("fs", "")
+                .put("dxScore", 30)
+                .put("ra", 200)
+                .put("ds", 12.4)
+                .put("rate", "sssp")
+                .put("type", "DX")
+        ).put(
+            JSONObject()
+                .put("song_id", 8)
+                .put("title", "True Love Song")
+                .put("level", "13")
+                .put("level_index", 0)
+                .put("level_label", "Utage")
+                .put("achievements", 99.0)
+                .put("fc", "fc")
+                .put("fs", "fs")
+                .put("dxScore", 10)
+                .put("ra", 12)
+                .put("ds", 13.0)
+                .put("rate", "sss")
+                .put("type", "DX")
+        )
+        val fishMap = ScoreRepository.convertAny(fish, songMap)
+        val fishDx = fishMap["8_dx_3"]!!
+        assertEquals("sssp", fishDx.rateType)
+        assertEquals("ap", fishDx.fc)
+        assertNull(fishDx.fs)
+        assertEquals(30, fishDx.dxScore)
+        assertEquals(200, fishDx.dxRating)
+        assertEquals(12.4, fishDx.levelValue, 0.0)
+        assertEquals("dx", fishDx.type)
+        assertEquals(10008, fishDx.diffId)
+        assertEquals("utage", fishMap["8_utage_0"]!!.type)
+
+        val lxns = JSONArray().put(
+            JSONObject()
+                .put("id", 8)
+                .put("song_name", "True Love Song")
+                .put("level", "12")
+                .put("level_index", 3)
+                .put("achievements", 97.5)
+                .put("fc", JSONObject.NULL)
+                .put("fs", "fsd")
+                .put("dx_score", 28)
+                .put("dx_rating", 180)
+                .put("rate_type", "sss")
+                .put("type", "standard")
+        )
+        val lxnsMap = ScoreRepository.convertAny(lxns, songMap)
+        val lxnsScore = lxnsMap["8_standard_3"]!!
+        assertEquals("sss", lxnsScore.rateType)
+        assertNull(lxnsScore.fc)
+        assertEquals("fsd", lxnsScore.fs)
+        assertEquals(28, lxnsScore.dxScore)
+        assertEquals(180, lxnsScore.dxRating)
+        assertNull(lxnsScore.playCount)
+    }
+
+    @Test
+    fun fetchLxnsAndFishPersist() = runBlocking {
+        val songs = songRepo()
+        val lxnsPayload = JSONArray().put(
+            JSONObject()
+                .put("id", 8)
+                .put("song_name", "True Love Song")
+                .put("level", "12")
+                .put("level_index", 3)
+                .put("achievements", 98.0)
+                .put("fc", "fc")
+                .put("fs", JSONObject.NULL)
+                .put("dx_score", 20)
+                .put("dx_rating", 150)
+                .put("rate_type", "ss")
+                .put("type", "standard")
+        )
+        val fishPayload = JSONArray().put(
+            JSONObject()
+                .put("song_id", 8)
+                .put("title", "True Love Song")
+                .put("level", "12")
+                .put("level_index", 3)
+                .put("achievements", 99.0)
+                .put("fc", "ap")
+                .put("fs", "fs")
+                .put("dxScore", 22)
+                .put("ra", 160)
+                .put("ds", 12.4)
+                .put("rate", "sss")
+                .put("type", "SD")
+        )
+        val repo = ScoreRepository(
+            LocalJsonStore(tmp.root),
+            songs,
+            prefs,
+            usagiApi = ScoreSourceApi { Result.failure(IllegalStateException("no")) },
+            lxnsApi = ScoreSourceApi { Result.success(lxnsPayload) },
+            fishApi = ScoreSourceApi { Result.success(fishPayload) }
+        )
+        repo.ensureLoaded()
+        assertEquals(1, repo.fetchLxns("token").getOrThrow())
+        assertEquals(ScoreSource.LXNS, repo.selected)
+        assertEquals("ss", repo.getScore("8_standard_3")!!.rateType)
+        assertEquals(1, repo.fetchDivingFish("token").getOrThrow())
+        assertEquals("sss", repo.bucket(ScoreSource.DIVINGFISH).list["8_standard_3"]!!.rateType)
+        assertEquals(ScoreSource.LXNS, repo.selected)
+    }
+
+    @Test
     fun collectionReplaceList() {
         val c = CollectionRepository(LocalJsonStore(tmp.root))
         c.ensureLoaded()

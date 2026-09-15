@@ -6,6 +6,16 @@ fun toLxnsStyleId(id: Int): Int = if (id > 10000) id % 10000 else id
 
 fun toFishStyleId(id: Int, type: String): Int = if (type == "dx") id + 10000 else id
 
+fun toLxnsType(rawType: String, levelLabel: String = ""): String {
+    val type = if (levelLabel == "Utage") "UTAGE" else rawType
+    return when (type) {
+        "DX" -> "dx"
+        "SD" -> "standard"
+        "UTAGE" -> "utage"
+        else -> type.ifEmpty { "dx" }
+    }
+}
+
 fun coverAssetName(songId: String): String {
     var id = songId.toIntOrNull() ?: return "$songId.webp"
     if (id > 1000) id += 10000
