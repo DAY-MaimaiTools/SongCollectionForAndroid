@@ -52,7 +52,7 @@ data class FilterState(
 data class AdvancedSearchState(
     val minBpm: Int = 50,
     val maxBpm: Int = 350,
-    val tags: List<String> = emptyList(),
+    val tags: List<SearchTag> = emptyList(),
     val selectedGenre: String? = null,
     val matchAllTags: Boolean = true
 )

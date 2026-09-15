@@ -3,21 +3,32 @@ package com.day.songcollection.ui.dialogs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.day.songcollection.model.AdvancedSearchState
+import com.day.songcollection.model.SEARCH_TAG_PRESETS
+import com.day.songcollection.model.SearchTag
+import com.day.songcollection.model.canCommitRawTag
+import com.day.songcollection.model.rawSearchTag
+import com.day.songcollection.model.suggestSearchTags
 import com.day.songcollection.theme.SongTheme
 import com.day.songcollection.viewmodel.MainViewModel
 
@@ -34,9 +45,10 @@ fun AdvancedSearchBottomSheet(
     var state by remember(advancedSearchState) { mutableStateOf(advancedSearchState) }
     var minBpm by remember(advancedSearchState) { mutableFloatStateOf(advancedSearchState.minBpm.toFloat()) }
     var maxBpm by remember(advancedSearchState) { mutableFloatStateOf(advancedSearchState.maxBpm.toFloat()) }
-    var inputTag by remember { mutableStateOf("") }
+    var tagQuery by remember { mutableStateOf("") }
 
     val rawGenres = viewModel?.genres?.collectAsState()?.value ?: emptyList()
+    val rawVersions = viewModel?.versions?.collectAsState()?.value ?: emptyList()
     val genreList = remember(rawGenres) {
         if (rawGenres.isNotEmpty()) {
             listOf("全部" to "全部") + rawGenres.map { it.label to it.value }
@@ -104,6 +116,7 @@ fun AdvancedSearchBottomSheet(
                         onReset()
                         minBpm = 50f
                         maxBpm = 350f
+                        tagQuery = ""
                         state = AdvancedSearchState()
                     }
                 )
@@ -228,25 +241,29 @@ fun AdvancedSearchBottomSheet(
                     }
                 }
 
-                // Active Tags and quick tags
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf("紫14.8", "底分推分", "14+", "经典曲目").forEach { tag ->
-                        val isSelected = state.tags.contains(tag)
-                        ChipButton(
-                            label = if (isSelected) "$tag ✕" else tag,
-                            selected = isSelected,
-                            onClick = {
-                                val newTags = state.tags.toMutableList()
-                                if (isSelected) newTags.remove(tag) else newTags.add(tag)
-                                state = state.copy(tags = newTags)
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
+                TagInputCombobox(
+                    selected = state.tags,
+                    query = tagQuery,
+                    versions = rawVersions,
+                    onQueryChange = { tagQuery = it },
+                    onAdd = { tag ->
+                        if (tag.needDs && viewModel?.hasScoreSource() == false) {
+                            viewModel?.notifyNeedScoreSource()
+                            return@TagInputCombobox
+                        }
+                        if (state.tags.none { it.label == tag.label }) {
+                            state = state.copy(tags = state.tags + tag)
+                        }
+                        tagQuery = ""
+                    },
+                    onRemove = { tag ->
+                        state = state.copy(tags = state.tags.filter { it.label != tag.label })
+                    },
+                    onClear = {
+                        state = state.copy(tags = emptyList())
+                        tagQuery = ""
                     }
-                }
+                )
             }
 
             // Genre Section
@@ -320,6 +337,230 @@ fun AdvancedSearchBottomSheet(
             }
         }
     }
+}
+
+@Composable
+private fun TagInputCombobox(
+    selected: List<SearchTag>,
+    query: String,
+    versions: List<com.day.songcollection.model.VersionItem>,
+    onQueryChange: (String) -> Unit,
+    onAdd: (SearchTag) -> Unit,
+    onRemove: (SearchTag) -> Unit,
+    onClear: () -> Unit
+) {
+    val suggestions = remember(query, selected, versions) {
+        suggestSearchTags(query, selected, versions)
+    }
+
+    fun tryCommit() {
+        val text = query.trim()
+        when {
+            suggestions.size == 1 -> onAdd(suggestions.first())
+            canCommitRawTag(text) -> onAdd(rawSearchTag(text))
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(SongTheme.colors.bgCardSub)
+                .border(1.dp, SongTheme.colors.border, RoundedCornerShape(8.dp))
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (selected.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    selected.forEach { tag ->
+                        val colors = tagBadgeColors(tag.label)
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(colors.first)
+                                .border(1.dp, colors.second, RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = tag.label,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.third
+                            )
+                            Text(
+                                text = "✕",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.third,
+                                modifier = Modifier.clickable { onRemove(tag) }
+                            )
+                        }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = if (selected.isEmpty()) "输入标签 (如: 紫14.8 / 鸟加 / BUDDiES)..." else "继续添加...",
+                            fontSize = 11.sp,
+                            color = SongTheme.colors.textSubtle
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = TextStyle(color = SongTheme.colors.textMain, fontSize = 12.sp),
+                        cursorBrush = SolidColor(SongTheme.colors.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { tryCommit() }),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (selected.isNotEmpty()) {
+                    Text(
+                        text = "清空",
+                        fontSize = 10.sp,
+                        color = SongTheme.colors.textMuted,
+                        modifier = Modifier.clickable(onClick = onClear)
+                    )
+                }
+            }
+        }
+
+        if (query.isNotBlank()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(SongTheme.colors.bgCard)
+                    .border(1.dp, SongTheme.colors.border, RoundedCornerShape(8.dp))
+                    .padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                if (suggestions.isEmpty()) {
+                    Text(
+                        text = "无直接匹配，回车尝试添加 \"$query\"",
+                        fontSize = 11.sp,
+                        color = SongTheme.colors.textSubtle,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                } else {
+                    suggestions.take(8).forEach { tag ->
+                        val colors = tagBadgeColors(tag.label)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onAdd(tag) }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = tag.label,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.third,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(colors.first)
+                                        .border(1.dp, colors.second, RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                                if (!tag.alias.isNullOrBlank() && tag.alias != tag.label) {
+                                    Text(
+                                        text = "(${tag.alias})",
+                                        fontSize = 10.sp,
+                                        color = SongTheme.colors.textSubtle
+                                    )
+                                }
+                            }
+                            Text(text = "↵", fontSize = 10.sp, color = SongTheme.colors.textSubtle)
+                        }
+                    }
+                }
+            }
+        } else {
+            SEARCH_TAG_PRESETS.forEach { section ->
+                Text(
+                    text = section.group,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SongTheme.colors.textMuted
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    section.tags.forEach { tag ->
+                        val selectedNow = selected.any { it.label == tag.label }
+                        val colors = tagBadgeColors(tag.label)
+                        val bg = if (selectedNow) colors.first else SongTheme.colors.bgCardSub
+                        val border = if (selectedNow) colors.second else SongTheme.colors.border
+                        val textCol = if (selectedNow) colors.third else SongTheme.colors.textMain
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(bg)
+                                .border(1.dp, border, RoundedCornerShape(6.dp))
+                                .clickable {
+                                    if (selectedNow) onRemove(tag) else onAdd(tag)
+                                }
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = tag.label,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textCol
+                            )
+                            if (!tag.alias.isNullOrBlank() && tag.alias != tag.label) {
+                                Text(
+                                    text = "· ${tag.alias}",
+                                    fontSize = 9.sp,
+                                    color = textCol.copy(alpha = 0.75f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun tagBadgeColors(label: String): Triple<Color, Color, Color> = when {
+    label.startsWith("紫") -> Triple(Color(0xFFF3E8FF), Color(0xFFD8B4FE), Color(0xFF9333EA))
+    label.startsWith("红") -> Triple(Color(0xFFFEF2F2), Color(0xFFFECACA), Color(0xFFDC2626))
+    label.startsWith("黄") -> Triple(Color(0xFFFFFBEB), Color(0xFFFDE68A), Color(0xFFD97706))
+    label.startsWith("绿") -> Triple(Color(0xFFECFDF5), Color(0xFFA7F3D0), Color(0xFF059669))
+    label.startsWith("白") -> Triple(Color(0xFFF1F5F9), Color(0xFFCBD5E1), Color(0xFF334155))
+    label.contains("-") && label.substringBefore("-").toDoubleOrNull() != null ->
+        Triple(Color(0xFFEEF2FF), Color(0xFFC7D2FE), Color(0xFF4F46E5))
+    else -> Triple(Color(0xFFEFF6FF), Color(0xFFBFDBFE), Color(0xFF2563EB))
 }
 
 @Composable

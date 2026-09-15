@@ -209,12 +209,10 @@ class MainViewModel(
         }
         list = list.filter { it.bpm in adv.minBpm..adv.maxBpm }
         if (adv.tags.isNotEmpty()) {
+            val repo = app()?.scoreRepository
             list = list.filter { song ->
-                if (adv.matchAllTags) {
-                    adv.tags.all { tag -> song.tags.any { it.contains(tag, ignoreCase = true) } }
-                } else {
-                    adv.tags.any { tag -> song.tags.any { it.contains(tag, ignoreCase = true) } }
-                }
+                val scores = songScores(song, repo)
+                songMatchesSearchTags(song, adv.tags, adv.matchAllTags, scores)
             }
         }
         list.sortedByDescending { it.id.toIntOrNull() ?: 0 }
@@ -329,6 +327,15 @@ class MainViewModel(
 
     fun resetAdvancedSearchState() {
         _advancedSearchState.value = AdvancedSearchState()
+    }
+
+    fun hasScoreSource(): Boolean {
+        val repo = app()?.scoreRepository ?: return false
+        return repo.selected != ScoreSource.EMPTY && repo.current().list.isNotEmpty()
+    }
+
+    fun notifyNeedScoreSource() {
+        _snackbarMessage.value = "请在设置中添加成绩数据源后再使用成绩相关标签"
     }
 
     fun selectCollection(collection: CollectionSummary) {
@@ -808,6 +815,11 @@ internal fun filterCollection(
         SortField.PLAY_COUNT -> ordered { it.userScore?.playCount ?: 0 }
         SortField.TITLE -> ordered { it.title }
     }
+}
+
+private fun songScores(song: Song, repo: com.day.songcollection.data.ScoreRepository?): List<TagScore> {
+    val id = song.id.toIntOrNull() ?: return emptyList()
+    return repo?.scoresForSong(id)?.map { TagScore(it.levelIndex, it.achievements) }.orEmpty()
 }
 
 private fun chartOf(song: Song): Chart? {

@@ -58,12 +58,12 @@ android {
         applicationId = "com.day.songcollection"
         minSdk = 30
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.0.1"
+        versionCode = 4
+        versionName = "0.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField(
-            "String",
+             "String",
             "API_BASE_URL",
             "\"https://song-collections-api.osutimemail.workers.dev\""
         )

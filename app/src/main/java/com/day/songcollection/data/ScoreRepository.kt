@@ -174,6 +174,9 @@ class ScoreRepository(
     fun getScore(id: Int, type: String, levelIndex: Int): Score? =
         getScore(scoreUniId(id, type, levelIndex))
 
+    fun scoresForSong(songId: Int): List<Score> =
+        current().list.values.filter { it.id == songId }
+
     fun switchSource(source: ScoreSource) {
         if (source != ScoreSource.EMPTY && buckets[source]?.list.isNullOrEmpty()) return
         selected = source
