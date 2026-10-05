@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.day.songcollection.data.model.Credentials
 import com.day.songcollection.data.model.LxnsOAuth
+import com.day.songcollection.data.model.LxnsPendingAuthorization
 import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 import java.io.File
@@ -30,11 +31,17 @@ class AppPreferences(
         private set
     @Volatile var lxnsOAuth: LxnsOAuth = LxnsOAuth()
         private set
+    @Volatile var pendingLxnsAuthorization: LxnsPendingAuthorization? = null
+        private set
     @Volatile var themeMode: String = "system"
         private set
 
     suspend fun load() {
         apply(dataStore.data.first())
+        val pending = pendingLxnsAuthorization
+        if (pending != null && System.currentTimeMillis() - pending.createdAt !in 0 until 30 * 60 * 1000L) {
+            setPendingLxnsAuthorization(null)
+        }
     }
 
     suspend fun setUserName(value: String) {
@@ -69,15 +76,25 @@ class AppPreferences(
     }
 
     suspend fun setLxnsOAuth(value: LxnsOAuth) {
-        lxnsOAuth = value
         dataStore.edit {
             it[LXNS_OAUTH] = JSONObject()
                 .put("access_token", value.accessToken)
                 .put("access_token_expired", value.accessTokenExpired)
                 .put("refresh_token", value.refreshToken)
                 .put("refresh_token_expired", value.refreshTokenExpired)
+                .put("version", value.version)
                 .toString()
         }
+        lxnsOAuth = value
+    }
+
+    suspend fun setPendingLxnsAuthorization(value: LxnsPendingAuthorization?) {
+        dataStore.edit {
+            if (value == null) it.remove(LXNS_PENDING)
+            else it[LXNS_PENDING] = JSONObject()
+                .put("verifier", value.verifier).put("state", value.state).put("created_at", value.createdAt).toString()
+        }
+        pendingLxnsAuthorization = value
     }
 
     suspend fun setThemeMode(value: String) {
@@ -93,6 +110,7 @@ class AppPreferences(
         themeMode = prefs[THEME_MODE] ?: "system"
         credentials = parseCredentials(prefs[CREDENTIALS])
         lxnsOAuth = parseOAuth(prefs[LXNS_OAUTH])
+        pendingLxnsAuthorization = parsePending(prefs[LXNS_PENDING])
     }
 
     private fun parseCredentials(raw: String?): Credentials {
@@ -117,12 +135,19 @@ class AppPreferences(
                 accessToken = obj.optString("access_token"),
                 accessTokenExpired = obj.optLong("access_token_expired"),
                 refreshToken = obj.optString("refresh_token"),
-                refreshTokenExpired = obj.optLong("refresh_token_expired")
+                refreshTokenExpired = obj.optLong("refresh_token_expired"),
+                version = obj.optInt("version")
             )
         } catch (_: Exception) {
             LxnsOAuth()
         }
     }
+
+    private fun parsePending(raw: String?): LxnsPendingAuthorization? = runCatching {
+        if (raw.isNullOrEmpty()) null else JSONObject(raw).let {
+            LxnsPendingAuthorization(it.optString("verifier"), it.optString("state"), it.optLong("created_at"))
+        }
+    }.getOrNull()
 
     companion object {
         private val USER_NAME = stringPreferencesKey("user_name")
@@ -131,6 +156,7 @@ class AppPreferences(
         private val LAST_SONG_UPDATE = longPreferencesKey("last_song_update")
         private val CREDENTIALS = stringPreferencesKey("credentials")
         private val LXNS_OAUTH = stringPreferencesKey("lxns_oauth")
+        private val LXNS_PENDING = stringPreferencesKey("lxns_oauth_pending")
         private val THEME_MODE = stringPreferencesKey("theme_mode")
 
         fun create(context: Context): AppPreferences =

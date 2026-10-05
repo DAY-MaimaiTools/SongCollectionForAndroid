@@ -144,7 +144,14 @@ data class LxnsOAuth(
     val accessToken: String = "",
     val accessTokenExpired: Long = 0,
     val refreshToken: String = "",
-    val refreshTokenExpired: Long = 0
+    val refreshTokenExpired: Long = 0,
+    val version: Int = 0
+)
+
+data class LxnsPendingAuthorization(
+    val verifier: String = "",
+    val state: String = "",
+    val createdAt: Long = 0
 )
 
 interface QueryConverter {

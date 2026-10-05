@@ -61,24 +61,28 @@ class HttpUsagiScoreApi(
 }
 
 class HttpLxnsScoreApi(
-    private val baseUrl: String = BuildConfig.API_BASE_URL
+    private val baseUrl: String = "https://maimai.lxns.net",
+    private val oauth: Boolean = false
 ) : ScoreSourceApi {
     override fun fetchScores(credential: String): Result<JSONArray> {
-        if (baseUrl.isBlank()) return Result.failure(IllegalStateException("API_BASE_URL empty"))
         if (credential.isBlank()) return Result.failure(IllegalArgumentException("请填写落雪 API 密钥"))
-        val body = httpGet("$baseUrl/maimai/lxns", mapOf("Authorization" to credential))
+        val header = if (oauth) {
+            "Authorization" to "Bearer ${credential.trim()}"
+        } else {
+            "X-User-Token" to credential.trim()
+        }
+        val body = httpGet("$baseUrl/api/v0/user/maimai/player/scores", mapOf(header))
             .getOrElse { return Result.failure(it) }
         return parseScoreArray(body, "data")
     }
 }
 
 class HttpDivingFishScoreApi(
-    private val baseUrl: String = BuildConfig.API_BASE_URL
+    private val baseUrl: String = "https://www.diving-fish.com"
 ) : ScoreSourceApi {
     override fun fetchScores(credential: String): Result<JSONArray> {
-        if (baseUrl.isBlank()) return Result.failure(IllegalStateException("API_BASE_URL empty"))
         if (credential.isBlank()) return Result.failure(IllegalArgumentException("请填写水鱼导入 Token"))
-        val body = httpGet("$baseUrl/maimai/fish", mapOf("Authorization" to credential))
+        val body = httpGet("$baseUrl/api/maimaidxprober/player/records", mapOf("Import-Token" to credential.trim()))
             .getOrElse { return Result.failure(it) }
         return parseScoreArray(body, "records")
     }
@@ -134,7 +138,8 @@ class ScoreRepository(
     private val usagiApi: ScoreSourceApi = HttpUsagiScoreApi(),
     private val lxnsApi: ScoreSourceApi = HttpLxnsScoreApi(),
     private val fishApi: ScoreSourceApi = HttpDivingFishScoreApi(),
-    private val now: () -> Long = { System.currentTimeMillis() }
+    private val now: () -> Long = { System.currentTimeMillis() },
+    private val lxnsOAuthApi: ScoreSourceApi = HttpLxnsScoreApi(oauth = true)
 ) {
     private val buckets = linkedMapOf(
         ScoreSource.USAGI to ScoreBucket(),
@@ -198,6 +203,8 @@ class ScoreRepository(
     suspend fun fetchUsagi(uuid: String): Result<Int> = fetchInto(ScoreSource.USAGI, usagiApi, uuid)
 
     suspend fun fetchLxns(token: String): Result<Int> = fetchInto(ScoreSource.LXNS, lxnsApi, token)
+
+    suspend fun fetchLxnsOAuth(accessToken: String): Result<Int> = fetchInto(ScoreSource.LXNS, lxnsOAuthApi, accessToken)
 
     suspend fun fetchDivingFish(token: String): Result<Int> = fetchInto(ScoreSource.DIVINGFISH, fishApi, token)
 

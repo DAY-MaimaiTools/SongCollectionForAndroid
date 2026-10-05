@@ -67,6 +67,8 @@ android {
             "API_BASE_URL",
             "\"https://song-collections-api.osutimemail.workers.dev\""
         )
+        buildConfigField("String", "LXNS_OAUTH_CLIENT_ID", "\"08e4d67d-55ca-446e-b510-21e629e2a0be\"")
+        buildConfigField("String", "LXNS_OAUTH_REDIRECT_URI", "\"urn:ietf:wg:oauth:2.0:oob\"")
     }
 
     buildTypes {

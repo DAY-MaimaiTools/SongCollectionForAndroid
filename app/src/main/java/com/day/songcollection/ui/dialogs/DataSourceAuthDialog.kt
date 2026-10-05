@@ -47,7 +47,6 @@ data class ScoreAuthConfig(
 )
 
 fun scoreAuthConfig(sourceId: String): ScoreAuthConfig = when (sourceId) {
-    // ponytail: token only; OAuth when Android has LXNS client id/redirect
     "lxns" -> ScoreAuthConfig(
         sourceId = "lxns",
         title = "🔑 落雪查分数据源认证",
@@ -97,6 +96,8 @@ fun DataSourceAuthDialog(
     var errorCode by remember { mutableStateOf<String?>(null) }
     var nfcNoticeVisible by remember { mutableStateOf(false) }
     var nfcNotice by remember { mutableStateOf("请将 UsagiCard 贴近设备 NFC 识别区域...") }
+    var oauthMode by remember { mutableStateOf(false) }
+    var authorizationCode by remember { mutableStateOf("") }
 
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -112,7 +113,8 @@ fun DataSourceAuthDialog(
         errorMessage = null
         errorCode = null
         coroutineScope.launch {
-            val result = viewModel.syncScoreSource(config.sourceId, value, rememberCredential)
+            val result = if (oauthMode) viewModel.completeLxnsOAuth(value)
+                else viewModel.syncScoreSource(config.sourceId, value, rememberCredential)
             isSyncing = false
             result.fold(
                 onSuccess = { onDismiss() },
@@ -202,6 +204,35 @@ fun DataSourceAuthDialog(
 
                 HorizontalDivider(thickness = 1.dp, color = SongTheme.colors.border.copy(alpha = 0.6f))
 
+                if (config.sourceId == "lxns") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(enabled = !isSyncing, onClick = { oauthMode = false; errorMessage = null }) {
+                            Text("个人密钥")
+                        }
+                        TextButton(enabled = !isSyncing, onClick = { oauthMode = true; errorMessage = null }) {
+                            Text("OAuth 授权")
+                        }
+                    }
+                    if (oauthMode) {
+                        Text("在浏览器完成授权后，返回 App 填写授权码。OAuth 令牌将保存在本地。", fontSize = 11.sp, color = SongTheme.colors.textMuted)
+                        OutlinedButton(enabled = !isSyncing, onClick = {
+                            isSyncing = true
+                            coroutineScope.launch {
+                                try {
+                                    val url = viewModel.beginLxnsOAuth()
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    authorizationCode = ""
+                                    errorMessage = null
+                                } catch (e: Exception) {
+                                    errorMessage = e.message ?: "无法打开浏览器授权"
+                                } finally {
+                                    isSyncing = false
+                                }
+                            }
+                        }) { Text("打开浏览器授权") }
+                    }
+                }
+
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -209,7 +240,7 @@ fun DataSourceAuthDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = config.credentialLabel,
+                            text = if (oauthMode) "落雪 OAuth 授权码" else config.credentialLabel,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = SongTheme.colors.textMain
@@ -239,9 +270,9 @@ fun DataSourceAuthDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(modifier = Modifier.weight(1f)) {
-                                if (input.isEmpty()) {
+                                 if ((if (oauthMode) authorizationCode else input).isEmpty()) {
                                     Text(
-                                        text = config.placeholder,
+                                        text = if (oauthMode) "请输入授权码..." else config.placeholder,
                                         fontSize = 12.sp,
                                         fontFamily = FontFamily.Monospace,
                                         color = SongTheme.colors.textSubtle,
@@ -250,9 +281,9 @@ fun DataSourceAuthDialog(
                                     )
                                 }
                                 BasicTextField(
-                                    value = input,
+                                    value = if (oauthMode) authorizationCode else input,
                                     onValueChange = {
-                                        input = it
+                                        if (oauthMode) authorizationCode = it else input = it
                                         errorMessage = null
                                     },
                                     singleLine = true,
@@ -370,7 +401,7 @@ fun DataSourceAuthDialog(
                     }
                 }
 
-                Row(
+                if (!oauthMode) Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(enabled = !isSyncing) { rememberCredential = !rememberCredential },
@@ -436,6 +467,7 @@ fun DataSourceAuthDialog(
                             .border(1.dp, SongTheme.colors.border, RoundedCornerShape(6.dp))
                             .clickable(enabled = !isSyncing) {
                                 input = ""
+                                authorizationCode = ""
                                 errorMessage = null
                                 errorCode = null
                                 nfcNoticeVisible = false
@@ -461,9 +493,9 @@ fun DataSourceAuthDialog(
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(if (isSyncing) SongTheme.colors.primary.copy(alpha = 0.6f) else SongTheme.colors.primary)
                                 .clickable(enabled = !isSyncing) {
-                                    val trimmed = input.trim()
+                                    val trimmed = (if (oauthMode) authorizationCode else input).trim()
                                     if (trimmed.isEmpty()) {
-                                        errorMessage = config.emptyError
+                                        errorMessage = if (oauthMode) "请填写授权码" else config.emptyError
                                         errorCode = "ERR_EMPTY"
                                         return@clickable
                                     }

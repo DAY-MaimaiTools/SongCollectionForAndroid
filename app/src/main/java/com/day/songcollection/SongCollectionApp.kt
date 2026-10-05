@@ -5,6 +5,7 @@ import com.day.songcollection.data.AppPreferences
 import com.day.songcollection.data.ChartStatsRepository
 import com.day.songcollection.data.CollectionRepository
 import com.day.songcollection.data.LocalJsonStore
+import com.day.songcollection.data.LxnsOAuthService
 import com.day.songcollection.data.ScoreRepository
 import com.day.songcollection.data.SongRepository
 import com.day.songcollection.search.LuceneSongSearcher
@@ -16,6 +17,8 @@ class SongCollectionApp : Application() {
     lateinit var jsonStore: LocalJsonStore
         private set
     lateinit var prefs: AppPreferences
+        private set
+    lateinit var lxnsOAuth: LxnsOAuthService
         private set
     lateinit var songRepository: SongRepository
         private set
@@ -32,6 +35,7 @@ class SongCollectionApp : Application() {
         super.onCreate()
         jsonStore = LocalJsonStore(filesDir)
         prefs = AppPreferences.create(this)
+        lxnsOAuth = LxnsOAuthService(prefs)
         // ponytail: blocking seed on first launch; splash/async if startup jank shows up
         runBlocking(Dispatchers.IO) {
             prefs.load()

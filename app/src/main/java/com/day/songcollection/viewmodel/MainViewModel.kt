@@ -520,7 +520,45 @@ class MainViewModel(
     }
 
     fun syncScoreProvider(item: DataSourceItem) {
-        showScoreAuth(item.id)
+        val application = app()
+        if (item.id != "lxns" || application == null || application.prefs.lxnsOAuth.accessToken.isBlank()) {
+            showScoreAuth(item.id)
+            return
+        }
+        viewModelScope.launch {
+            val result = syncLxnsOAuth()
+            if (result.isFailure) {
+                _snackbarMessage.value = "同步失败：${result.exceptionOrNull()?.message}"
+                if (application.prefs.lxnsOAuth.accessToken.isBlank()) showScoreAuth("lxns")
+            }
+        }
+    }
+
+    suspend fun beginLxnsOAuth(): String =
+        (app() ?: error("应用未初始化")).lxnsOAuth.authorizationUrl()
+
+    suspend fun completeLxnsOAuth(code: String): Result<Int> {
+        val application = app() ?: return Result.failure(IllegalStateException("应用未初始化"))
+        application.lxnsOAuth.exchange(code).getOrElse { return Result.failure(it) }
+        return syncLxnsOAuth()
+    }
+
+    private suspend fun syncLxnsOAuth(): Result<Int> {
+        val application = app() ?: return Result.failure(IllegalStateException("应用未初始化"))
+        val token = application.lxnsOAuth.validOrRefresh().getOrElse { return Result.failure(it) }
+            ?: return Result.failure(IllegalStateException("落雪授权已失效，请重新授权"))
+        val result = application.scoreRepository.fetchLxnsOAuth(token.accessToken)
+        onScoreSynced(ScoreSource.LXNS, result)
+        return result
+    }
+
+    private fun onScoreSynced(source: ScoreSource, result: Result<Int>) {
+        result.onSuccess { count ->
+            _detailSelectedSource.value = app()?.scoreRepository?.selected?.key ?: "empty"
+            refreshScoreProviders()
+            refreshCollections()
+            _snackbarMessage.value = "${sourceLabel(source)} 同步成功，已更新 $count 条成绩"
+        }
     }
 
     suspend fun syncUsagi(uuid: String, remember: Boolean): Result<Int> =
@@ -551,15 +589,8 @@ class MainViewModel(
         if (source == ScoreSource.USAGI) _usagiUuid.value = if (remember) trimmed else ""
         app.prefs.setCredentials(next)
         val result = app.scoreRepository.fetch(source, trimmed)
-        result.fold(
-            onSuccess = { count ->
-                _detailSelectedSource.value = app.scoreRepository.selected.key
-                refreshScoreProviders()
-                refreshCollections()
-                _snackbarMessage.value = "${sourceLabel(source)} 同步成功，已更新 $count 条成绩"
-            },
-            onFailure = { }
-        )
+        if (result.isSuccess && source == ScoreSource.LXNS) app.lxnsOAuth.usePersonalToken()
+        onScoreSynced(source, result)
         return result
     }
 
@@ -571,6 +602,7 @@ class MainViewModel(
         val app = app() ?: return
         val source = scoreSourceOf(sourceId)
         viewModelScope.launch {
+            if (source == ScoreSource.LXNS) app.lxnsOAuth.clear()
             val creds = app.prefs.credentials
             app.prefs.setCredentials(
                 when (source) {
