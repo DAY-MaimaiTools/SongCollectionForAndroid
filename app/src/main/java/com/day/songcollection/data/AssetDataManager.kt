@@ -4,6 +4,7 @@ import android.content.Context
 import com.day.songcollection.model.*
 import org.json.JSONArray
 import org.json.JSONObject
+import com.day.songcollection.data.model.Song as CatalogSong
 
 object AssetDataManager {
 
@@ -117,6 +118,29 @@ object AssetDataManager {
 
     private var cachedCharts: List<BatchImportChartItem>? = null
     private val DIFF_LABELS = listOf("BAS", "ADV", "EXP", "MAS", "Re:MAS")
+
+    fun chartsFromCatalog(songs: List<CatalogSong>): List<BatchImportChartItem> = buildList {
+        songs.forEach { song ->
+            val difficulties = song.difficulties
+            fun appendCharts(type: String, charts: List<com.day.songcollection.data.model.SongDifficulty>) {
+                charts.forEach { chart ->
+                    val label = if (chart.levelIndex in DIFF_LABELS.indices) DIFF_LABELS[chart.levelIndex] else chart.levelIndex.toString()
+                    val utage = type == "utage"
+                    val id = if (utage) chart.diffId ?: song.id else song.id
+                    add(BatchImportChartItem(
+                        key = "${id}_${type}_${chart.levelIndex}", songId = song.id.toString(),
+                        title = song.title, artist = song.artist, chartType = type,
+                        diffIndex = if (utage) -1 else chart.levelIndex,
+                        diffLabel = if (utage) "宴" else label,
+                        levelValue = chart.levelValue, levelDisplay = chart.level
+                    ))
+                }
+            }
+            appendCharts("standard", difficulties.standard)
+            appendCharts("dx", difficulties.dx)
+            appendCharts("utage", difficulties.utage)
+        }
+    }
 
     fun parseSongDataJson(jsonString: String): List<BatchImportChartItem> {
         return try {

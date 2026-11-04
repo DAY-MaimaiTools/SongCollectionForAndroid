@@ -46,7 +46,9 @@ class MainViewModel(
     private val tagIndex: TagIndex =
         application?.let { AssetDataManager.loadTagIndex(it) } ?: TagIndex()
     val allSongCharts: StateFlow<List<BatchImportChartItem>> = MutableStateFlow(
-        application?.let { AssetDataManager.loadAllSongCharts(it) } ?: emptyList()
+        app()?.songRepository?.getAllSongs()?.let(AssetDataManager::chartsFromCatalog)
+            ?: application?.let { AssetDataManager.loadAllSongCharts(it) }
+            ?: emptyList()
     ).asStateFlow()
 
     private val _activeTab = MutableStateFlow(MainTab.SEARCH)

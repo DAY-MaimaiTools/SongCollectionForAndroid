@@ -125,7 +125,7 @@ fun FilterBottomSheet(
                     color = SongTheme.colors.primary,
                     modifier = Modifier.clickable {
                         onReset()
-                        minVal = 1.0f
+                        minVal = 12.0f
                         maxVal = 15.0f
                         currentFilter = FilterState()
                     }
@@ -248,8 +248,8 @@ fun FilterBottomSheet(
                             maxVal = range.endInclusive
                             currentFilter = currentFilter.copy(minConstant = minVal, maxConstant = maxVal)
                         },
-                        valueRange = 1.0f..15.0f,
-                        steps = 28,
+                        valueRange = 12.0f..15.0f,
+                        steps = 29,
                         colors = SliderDefaults.colors(
                             thumbColor = SongTheme.colors.primary,
                             activeTrackColor = SongTheme.colors.primary
@@ -260,7 +260,7 @@ fun FilterBottomSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        listOf("1.0", "12.0", "13.0", "14.0", "15.0").forEach { label ->
+                        listOf("12.0", "13.0", "14.0", "15.0").forEach { label ->
                             Text(text = label, fontSize = 9.sp, color = SongTheme.colors.textSubtle)
                         }
                     }

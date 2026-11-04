@@ -134,9 +134,9 @@ fun SongScoreCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    val displayConstantText = if(useFitConstant)
-                        String.format(Locale.getDefault(),"%.2f", displayConstant)
-                    else String.format(Locale.getDefault(),"%.2f?", displayConstant)
+                    val displayConstantText = if (useFitConstant)
+                        String.format(Locale.getDefault(), "%.2f", displayConstant)
+                    else String.format(Locale.getDefault(), "%.1f", displayConstant)
                     Text(
                         text = displayConstantText,
                         fontSize = 10.sp,

@@ -154,7 +154,7 @@ fun BatchImportDialog(
     }
 
     val totalCount = matches.size
-    val previewItems = remember(matches) { matches.take(80) }
+    val previewItems = remember(matches) { matches.take(500) }
     val previewListState = rememberLazyListState()
 
     Dialog(
