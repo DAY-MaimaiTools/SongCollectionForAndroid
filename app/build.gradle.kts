@@ -1,3 +1,4 @@
+import java.util.Properties
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -6,6 +7,15 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
 }
+
+// Keep provider credentials out of tracked source. Environment variables also support CI builds.
+val localApiProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
+}
+fun apiProperty(name: String, default: String = ""): String =
+    System.getenv(name)?.takeIf { it.isNotBlank() } ?: localApiProperties.getProperty(name, default)
+fun buildConfigString(value: String): String =
+    "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "\\r").replace("\n", "\\n") + "\""
 
 val luceneCoreRaw by configurations.creating {
     isCanBeConsumed = false
@@ -58,16 +68,16 @@ android {
         applicationId = "com.day.songcollection"
         minSdk = 30
         targetSdk = 35
-        versionCode = 4
+        versionCode = 6
         versionName = "0.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField(
-             "String",
-            "API_BASE_URL",
-            "\"https://song-collections-api.osutimemail.workers.dev\""
-        )
         buildConfigField("String", "LXNS_OAUTH_CLIENT_ID", "\"08e4d67d-55ca-446e-b510-21e629e2a0be\"")
+        buildConfigField(
+            "String", "USAGI_API_BASE_URL",
+            buildConfigString(apiProperty("USAGI_API_BASE_URL", "https://api.turou.fun/otoge"))
+        )
+        buildConfigField("String", "USAGI_DEV_TOKEN", buildConfigString(apiProperty("USAGI_DEV_TOKEN")))
         buildConfigField("String", "LXNS_OAUTH_REDIRECT_URI", "\"urn:ietf:wg:oauth:2.0:oob\"")
     }
 

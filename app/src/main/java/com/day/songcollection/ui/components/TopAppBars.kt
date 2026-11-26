@@ -187,24 +187,6 @@ fun SettingsTopAppBar(
             fontWeight = FontWeight.Bold,
             color = SongTheme.colors.textMain
         )
-
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF10B981).copy(alpha = 0.1f))
-                .border(1.dp, Color(0xFF10B981).copy(alpha = 0.3f), RoundedCornerShape(12.dp))
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(text = "☁", fontSize = 11.sp, color = Color(0xFF10B981))
-            Text(
-                text = "服务已就绪",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                color = Color(0xFF10B981)
-            )
-        }
     }
 }
 

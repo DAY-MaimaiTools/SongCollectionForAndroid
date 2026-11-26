@@ -118,9 +118,8 @@ fun MoreActionsBottomSheet(
                     MoreActionItem(
                         icon = "🧮",
                         iconBg = SongTheme.colors.primary.copy(alpha = 0.12f),
-                        title = "达成率与绝赞计算器",
-                        subtitle = "推导各判定扣分比例、数学合法性校验与绝赞细分反推",
-                        badge = "推荐",
+                        title = "达成率计算器",
+                        subtitle = "",
                         onClick = {
                             onDismiss()
                             onOpenCalculator()

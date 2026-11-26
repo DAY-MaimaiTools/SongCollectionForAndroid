@@ -20,24 +20,26 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.day.songcollection.model.Song
 import com.day.songcollection.model.splitVersionRows
 import com.day.songcollection.theme.SongTheme
 import com.day.songcollection.ui.components.SearchResultCard
 import com.day.songcollection.ui.components.SearchTopAppBar
-import com.day.songcollection.viewmodel.MainViewModel
+import com.day.songcollection.ui.dialogs.AdvancedSearchBottomSheet
+import com.day.songcollection.viewmodel.SearchViewModel
 
 @Composable
 fun SearchScreen(
-    viewModel: MainViewModel,
+    viewModel: SearchViewModel,
+    onSelectSong: (Song) -> Unit,
+    onMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val uiState by viewModel.uiState.collectAsState()
     val searchResults by viewModel.searchResults.collectAsState()
-    val searchQuery by viewModel.searchQuery.collectAsState()
-    val selectedVersion by viewModel.selectedVersion.collectAsState()
-    val rawVersions by viewModel.versions.collectAsState()
-    val searchSortField by viewModel.searchSortField.collectAsState()
-    val searchSortDir by viewModel.searchSortDirection.collectAsState()
-    val chartTypeFilter by viewModel.searchChartTypeFilter.collectAsState()
+    val searchQuery = uiState.query
+    val selectedVersion = uiState.selectedVersion
+    val rawVersions = viewModel.metadata.versions
 
     val (vRow1, vRow2) = remember(rawVersions) { rawVersions.splitVersionRows() }
 
@@ -79,7 +81,7 @@ fun SearchScreen(
                     }
                     BasicTextField(
                         value = searchQuery,
-                        onValueChange = { viewModel.setSearchQuery(it) },
+                        onValueChange = { viewModel.setQuery(it) },
                         singleLine = true,
                         textStyle = TextStyle(color = SongTheme.colors.textMain, fontSize = 13.sp),
                         modifier = Modifier.fillMaxWidth()
@@ -90,7 +92,7 @@ fun SearchScreen(
                         text = "✕",
                         fontSize = 12.sp,
                         color = SongTheme.colors.textMuted,
-                        modifier = Modifier.clickable { viewModel.setSearchQuery("") }
+                        modifier = Modifier.clickable { viewModel.setQuery("") }
                     )
                 }
             }
@@ -242,11 +244,25 @@ fun SearchScreen(
                 items(searchResults, key = { it.id }) { song ->
                     SearchResultCard(
                         song = song,
-                        onClick = { viewModel.selectSong(song) }
+                        onClick = { onSelectSong(song) }
                     )
                 }
             }
         }
+    }
+
+    if (uiState.showAdvancedSearchSheet) {
+        AdvancedSearchBottomSheet(
+            advancedSearchState = uiState.advancedSearchState,
+            genres = viewModel.metadata.genres,
+            versions = viewModel.metadata.versions,
+            hasScoreSource = { viewModel.hasScoreSource() },
+            onNeedScoreSource = { onMessage("请在设置中添加成绩数据源后再使用成绩相关标签") },
+            matchCount = searchResults.size,
+            onDismiss = { viewModel.showAdvancedSearch(false) },
+            onApply = { viewModel.setAdvancedSearchState(it) },
+            onReset = { viewModel.resetAdvancedSearchState() }
+        )
     }
 }
 

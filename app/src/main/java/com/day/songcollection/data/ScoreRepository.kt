@@ -31,32 +31,13 @@ fun interface ScoreSourceApi {
 typealias UsagiScoreApi = ScoreSourceApi
 
 class HttpUsagiScoreApi(
-    private val baseUrl: String = BuildConfig.API_BASE_URL
+    baseUrl: String = BuildConfig.USAGI_API_BASE_URL,
+    developerToken: String = BuildConfig.USAGI_DEV_TOKEN,
+    private val client: UsagiApiClient = UsagiApiClient(baseUrl, developerToken)
 ) : ScoreSourceApi {
     override fun fetchScores(credential: String): Result<JSONArray> {
-        if (baseUrl.isBlank()) return Result.failure(IllegalStateException("API_BASE_URL empty"))
         if (credential.isBlank()) return Result.failure(IllegalArgumentException("请填写 Usagi UUID"))
-        return try {
-            val conn = URL("$baseUrl/maimai/usagi/scores?uuid=$credential").openConnection() as HttpURLConnection
-            conn.connectTimeout = 15000
-            conn.readTimeout = 30000
-            conn.requestMethod = "GET"
-            conn.setRequestProperty("Accept", "application/json")
-            conn.inputStream.bufferedReader().use { reader ->
-                val body = reader.readText().trim()
-                val arr = when {
-                    body.startsWith("[") -> JSONArray(body)
-                    else -> {
-                        val obj = JSONObject(body)
-                        obj.optJSONArray("data") ?: obj.optJSONArray("list")
-                            ?: return Result.failure(IllegalStateException("invalid usagi payload"))
-                    }
-                }
-                Result.success(arr)
-            }
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+        return client.getArray("maimai/usagicard/scores", mapOf("uuid" to credential.trim()))
     }
 }
 

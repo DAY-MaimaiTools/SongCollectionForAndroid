@@ -7,6 +7,7 @@ import com.day.songcollection.data.CollectionRepository
 import com.day.songcollection.data.LocalJsonStore
 import com.day.songcollection.data.LxnsOAuthService
 import com.day.songcollection.data.ScoreRepository
+import com.day.songcollection.data.SongCatalogStore
 import com.day.songcollection.data.SongRepository
 import com.day.songcollection.search.LuceneSongSearcher
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,8 @@ class SongCollectionApp : Application() {
     lateinit var chartStatsRepository: ChartStatsRepository
         private set
     lateinit var searcher: LuceneSongSearcher
+        private set
+    lateinit var catalogStore: SongCatalogStore
         private set
 
     override fun onCreate() {
@@ -59,6 +62,13 @@ class SongCollectionApp : Application() {
                 songDataVersion = { songRepository.version }
             )
             searcher.ensureReady(songRepository.getAllSongs(), songRepository.version)
+            catalogStore = SongCatalogStore(
+                context = this@SongCollectionApp,
+                songRepository = songRepository,
+                scoreRepository = scoreRepository,
+                chartStatsRepository = chartStatsRepository
+            )
+            catalogStore.rebuildCatalogUi()
         }
     }
 
@@ -66,6 +76,7 @@ class SongCollectionApp : Application() {
         val updated = songRepository.updateSongFromApi()
         if (updated.getOrDefault(false)) {
             searcher.rebuild(songRepository.getAllSongs())
+            catalogStore.rebuildCatalogUi()
         }
         return updated
     }

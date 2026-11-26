@@ -24,19 +24,23 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.day.songcollection.model.AdvancedSearchState
+import com.day.songcollection.model.GenreItem
 import com.day.songcollection.model.SEARCH_TAG_PRESETS
 import com.day.songcollection.model.SearchTag
+import com.day.songcollection.model.VersionItem
 import com.day.songcollection.model.canCommitRawTag
 import com.day.songcollection.model.rawSearchTag
 import com.day.songcollection.model.suggestSearchTags
 import com.day.songcollection.theme.SongTheme
-import com.day.songcollection.viewmodel.MainViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdvancedSearchBottomSheet(
     advancedSearchState: AdvancedSearchState,
-    viewModel: MainViewModel? = null,
+    genres: List<GenreItem> = emptyList(),
+    versions: List<VersionItem> = emptyList(),
+    hasScoreSource: () -> Boolean = { true },
+    onNeedScoreSource: () -> Unit = {},
     matchCount: Int = 124,
     onDismiss: () -> Unit,
     onApply: (AdvancedSearchState) -> Unit,
@@ -47,8 +51,8 @@ fun AdvancedSearchBottomSheet(
     var maxBpm by remember(advancedSearchState) { mutableFloatStateOf(advancedSearchState.maxBpm.toFloat()) }
     var tagQuery by remember { mutableStateOf("") }
 
-    val rawGenres = viewModel?.genres?.collectAsState()?.value ?: emptyList()
-    val rawVersions = viewModel?.versions?.collectAsState()?.value ?: emptyList()
+    val rawGenres = genres
+    val rawVersions = versions
     val genreList = remember(rawGenres) {
         if (rawGenres.isNotEmpty()) {
             listOf("全部" to "全部") + rawGenres.map { it.label to it.value }
@@ -100,7 +104,7 @@ fun AdvancedSearchBottomSheet(
                 ) {
                     Text(text = "⚙", fontSize = 16.sp)
                     Text(
-                        text = "高级检索与多维筛选",
+                        text = "高级筛选",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = SongTheme.colors.textMain
@@ -247,8 +251,8 @@ fun AdvancedSearchBottomSheet(
                     versions = rawVersions,
                     onQueryChange = { tagQuery = it },
                     onAdd = { tag ->
-                        if (tag.needDs && viewModel?.hasScoreSource() == false) {
-                            viewModel?.notifyNeedScoreSource()
+                        if (tag.needDs && !hasScoreSource()) {
+                            onNeedScoreSource()
                             return@TagInputCombobox
                         }
                         if (state.tags.none { it.label == tag.label }) {

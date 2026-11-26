@@ -30,7 +30,7 @@ import com.day.songcollection.theme.SongTheme
 import com.day.songcollection.ui.components.*
 import com.day.songcollection.ui.dialogs.AchievementCalculatorBottomSheet
 import com.day.songcollection.ui.dialogs.MoreActionsBottomSheet
-import com.day.songcollection.viewmodel.MainViewModel
+import com.day.songcollection.viewmodel.SongDetailViewModel
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
@@ -39,7 +39,10 @@ import java.util.Locale
 @Composable
 fun SongDetailScreen(
     song: Song,
-    viewModel: MainViewModel,
+    viewModel: SongDetailViewModel,
+    collections: List<CollectionSummary>,
+    onBack: () -> Unit,
+    onMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -54,10 +57,10 @@ fun SongDetailScreen(
         Toast.makeText(context, "已复制${label}：$text", Toast.LENGTH_SHORT).show()
     }
 
-    val selectedDiff by viewModel.detailSelectedDifficulty.collectAsState()
-    val selectedChartType by viewModel.detailSelectedChartType.collectAsState()
-    val selectedSource by viewModel.detailSelectedSource.collectAsState()
-    val collections by viewModel.collections.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
+    val selectedDiff = uiState.selectedDifficulty
+    val selectedChartType = uiState.selectedChartType
+    val selectedSource = uiState.selectedSource
 
     val currentChart = song.chart(selectedChartType, selectedDiff)
     val userScore = viewModel.scoreForChart(song, selectedChartType, selectedDiff)
@@ -105,7 +108,7 @@ fun SongDetailScreen(
     ) {
         // Top Nav Bar
         SongDetailTopAppBar(
-            onBackClick = { viewModel.clearSelectedSong() },
+            onBackClick = onBack,
             onShareClick = { shareSong() }
         )
 
@@ -219,7 +222,7 @@ fun SongDetailScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(if (isSelected) selectedDiff.color else Color.Transparent)
-                                .clickable { viewModel.setDetailChartType(type) }
+                                .clickable { viewModel.setChartType(song, type) }
                                 .padding(horizontal = 12.dp, vertical = 4.dp)
                         ) {
                             Text(
@@ -282,7 +285,7 @@ fun SongDetailScreen(
                                 if (isSelected) diff.color else SongTheme.colors.border,
                                 RoundedCornerShape(8.dp)
                             )
-                            .clickable(enabled = exists) { viewModel.setDetailDifficulty(diff) }
+                            .clickable(enabled = exists) { viewModel.setDifficulty(song, diff) }
                             .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -575,7 +578,7 @@ fun SongDetailScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "🛡️ 绝赞鸟加容错 (达成率 > 100.5000%)",
+                        text = "绝赞鸟加容错",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = SongTheme.colors.textMain
@@ -591,14 +594,14 @@ fun SongDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(text = "🧮", fontSize = 10.sp)
-                        Text(text = "绝赞计算器", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = SongTheme.colors.primary)
+                        Text(text = "达成率计算器", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = SongTheme.colors.primary)
                     }
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ToleranceRow(badgeText = "绝赞全大", ratioText = "(100% CP)", valueText = tol100)
-                    ToleranceRow(badgeText = "绝赞 80% 大", ratioText = "(80% CP)", valueText = tol80)
-                    ToleranceRow(badgeText = "绝赞 50% 大", ratioText = "(50% CP)", valueText = tol50)
+                    ToleranceRow(badgeText = "绝赞全大", ratioText = "(100% 大P)", valueText = tol100)
+                    ToleranceRow(badgeText = "绝赞 80% 大", ratioText = "(80% 大P)", valueText = tol80)
+                    ToleranceRow(badgeText = "绝赞 50% 大", ratioText = "(50% 大P)", valueText = tol50)
                 }
             }
 
@@ -725,7 +728,9 @@ fun SongDetailScreen(
                 onDismiss = { showMoreActionsSheet = false },
                 onOpenCalculator = { showAchievementCalculatorSheet = true },
                 onAddToCollection = { col ->
-                    currentChart?.let { viewModel.addScoreToCollection(col.name, song, it) }
+                    currentChart?.let { chart ->
+                        viewModel.addScoreToCollection(col.name, song, chart)?.let(onMessage)
+                    }
                 },
                 onCopyInfo = {
                     val info = "${song.title} [${selectedDiff.fullName} ${currentChart?.level ?: ""}] 定数: ${currentChart?.officialConstant ?: ""} 谱师: ${currentChart?.charter ?: "无"} 物量: ${currentChart?.notes?.totalNotes ?: 0}"

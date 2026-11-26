@@ -10,8 +10,6 @@ import com.day.songcollection.data.model.SongDifficulty
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -24,27 +22,16 @@ fun interface SongApi {
 }
 
 class HttpSongApi(
-    private val baseUrl: String = BuildConfig.API_BASE_URL
+    baseUrl: String = BuildConfig.USAGI_API_BASE_URL,
+    developerToken: String = BuildConfig.USAGI_DEV_TOKEN,
+    private val client: UsagiApiClient = UsagiApiClient(baseUrl, developerToken)
 ) : SongApi {
     override fun fetchSongs(): Result<JSONObject> {
-        if (baseUrl.isBlank()) return Result.failure(IllegalStateException("API_BASE_URL empty"))
-        return try {
-            val conn = URL("$baseUrl/maimai/v2/songs").openConnection() as HttpURLConnection
-            conn.connectTimeout = 15000
-            conn.readTimeout = 30000
-            conn.requestMethod = "GET"
-            conn.setRequestProperty("Accept", "application/json")
-            conn.inputStream.bufferedReader().use { reader ->
-                val body = reader.readText()
-                val obj = JSONObject(body)
-                if (!obj.has("list") || !obj.has("version")) {
-                    Result.failure(IllegalStateException("invalid song payload"))
-                } else {
-                    Result.success(obj)
-                }
-            }
-        } catch (e: Exception) {
-            Result.failure(e)
+        return client.getArray("maimai/songs", mapOf("page_size" to "2000")).mapCatching { songs ->
+            check(songs.length() > 0) { "invalid song payload: empty catalog" }
+            JSONObject()
+                .put("version", CURRENT_SONG_VERSION)
+                .put("list", UsagiSongProcessor.process(songs))
         }
     }
 }
@@ -120,24 +107,32 @@ class SongRepository(
     }
 
     suspend fun updateSongFromApi(): Result<Boolean> {
-        return try {
-            withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
+            try {
                 val payload = api.fetchSongs().getOrElse { return@withContext Result.failure(it) }
                 val remoteVersion = payload.optInt("version", -1)
-                if (remoteVersion == data.version) return@withContext Result.success(false)
-                if (remoteVersion < 0 || !payload.has("list")) {
+                if (remoteVersion < 0 || payload.optJSONObject("list") == null) {
                     return@withContext Result.failure(IllegalStateException("invalid song payload"))
                 }
                 val wrapped = JSONObject()
                     .put("list", payload.getJSONObject("list"))
                     .put("update_time", formatDate(Date(now())))
                     .put("version", remoteVersion)
+                val updated = parseFile(wrapped)
+                check(updated.list.isNotEmpty()) { "invalid song payload: empty catalog" }
+                // Usagi does not supply the relay's NEW_SONG_VERSION. Compare actual catalog data.
+                if (remoteVersion == data.version && updated.list == data.list) {
+                    prefs.setLastSongUpdate(now())
+                    return@withContext Result.success(false)
+                }
                 store.write(SONGS_FILE, wrapped.toString())
-                data = parseFile(wrapped)
+                data = updated
+                prefs.setLastSongUpdate(now())
                 Result.success(true)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Result.failure(e)
             }
-        } finally {
-            prefs.setLastSongUpdate(now())
         }
     }
 

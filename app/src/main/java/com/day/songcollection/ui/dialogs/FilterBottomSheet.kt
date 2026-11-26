@@ -21,13 +21,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.day.songcollection.model.*
 import com.day.songcollection.theme.SongTheme
-import com.day.songcollection.viewmodel.MainViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FilterBottomSheet(
     filterState: FilterState,
-    viewModel: MainViewModel? = null,
+    genres: List<GenreItem> = emptyList(),
+    versions: List<VersionItem> = emptyList(),
+    mapRegions: List<MapRegionItem> = emptyList(),
     matchCount: Int = 42,
     onDismiss: () -> Unit,
     onApply: (FilterState) -> Unit,
@@ -38,9 +39,9 @@ fun FilterBottomSheet(
     var maxVal by remember(filterState) { mutableFloatStateOf(filterState.maxConstant) }
     var showMapSelectorDialog by remember { mutableStateOf(false) }
 
-    val rawGenres = viewModel?.genres?.collectAsState()?.value ?: emptyList()
-    val rawVersions = viewModel?.versions?.collectAsState()?.value ?: emptyList()
-    val rawMapRegions = viewModel?.mapRegions?.collectAsState()?.value ?: emptyList()
+    val rawGenres = genres
+    val rawVersions = versions
+    val rawMapRegions = mapRegions
 
     val genreList = remember(rawGenres) {
         if (rawGenres.isNotEmpty()) {
@@ -96,7 +97,7 @@ fun FilterBottomSheet(
                 ) {
                     Text(text = "⚙", fontSize = 16.sp)
                     Text(
-                        text = "高级筛选与多维检索",
+                        text = "高级筛选",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = SongTheme.colors.textMain
@@ -148,7 +149,7 @@ fun FilterBottomSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "🎯 难度等级 & 谱面定数",
+                        text = "难度 & 谱面定数",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = SongTheme.colors.textMain
@@ -194,11 +195,11 @@ fun FilterBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     val presets = listOf(
-                        "13.0+" to (13.0f to 15.0f),
-                        "13.7-13.9" to (13.7f to 13.9f),
-                        "14.0-14.6" to (14.0f to 14.6f),
-                        "14.7-14.9" to (14.7f to 14.9f),
-                        "15.0" to (15.0f to 15.0f)
+                        "12+" to (12.6f to 12.9f),
+                        "13" to (13.0f to 13.5f),
+                        "13+" to (13.6f to 13.9f),
+                        "14" to (14.0f to 14.5f),
+                        "14+" to (14.6f to 14.9f),
                     )
                     presets.forEach { (label, range) ->
                         val isSelected = minVal == range.first && maxVal == range.second
@@ -278,7 +279,7 @@ fun FilterBottomSheet(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "🎵 乐曲分类、版本与所属区域",
+                    text = "乐曲分类、版本与所属区域",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = SongTheme.colors.textMain
@@ -459,7 +460,7 @@ fun FilterBottomSheet(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "🏆 DX Score 、连击或同步",
+                    text = "按成绩筛选",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = SongTheme.colors.textMain

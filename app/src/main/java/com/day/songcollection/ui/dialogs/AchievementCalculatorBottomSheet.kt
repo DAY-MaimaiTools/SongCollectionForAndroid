@@ -222,7 +222,7 @@ fun AchievementCalculatorBottomSheet(
                     ) {
                         Text(text = "🧮", fontSize = 16.sp)
                         Text(
-                            text = "达成率与判定精密计算器",
+                            text = "达成率计算器",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = SongTheme.colors.textMain
@@ -436,13 +436,6 @@ fun AchievementCalculatorBottomSheet(
                     }
                 }
             }
-
-            Text(
-                text = "ℹ️ 表格展示各 Note 判定在当前模式下占用的达成率权重与扣分比例，结果按官方公式精确推导。",
-                fontSize = 10.sp,
-                color = SongTheme.colors.textMuted
-            )
-
             // 2. Mathematical Validity Verification Box (达成率校验)
             Column(
                 modifier = Modifier
@@ -587,7 +580,7 @@ fun AchievementCalculatorBottomSheet(
                     ) {
                         Text(text = "💥", fontSize = 14.sp)
                         Text(
-                            text = "绝赞分布精密计算 (Break Splits)",
+                            text = "绝赞分布计算",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = SongTheme.colors.primary
@@ -608,7 +601,7 @@ fun AchievementCalculatorBottomSheet(
                         modifier = Modifier.padding(top = 4.dp)
                     ) {
                         Text(
-                            text = "填写各键型判定数量矩阵，反推达成目标分数时 BREAK 的判定细分（CP / PF 0.75 / PF 0.5 / GR 2000 / GR 1500 / GR 1250）。",
+                            text = "通过填写判定细则，反推目标达成率下可能存在绝赞小P细则以及其对应的达成率",
                             fontSize = 10.sp,
                             color = SongTheme.colors.textMuted,
                             lineHeight = 14.sp
@@ -620,7 +613,7 @@ fun AchievementCalculatorBottomSheet(
                             horizontalArrangement = Arrangement.End
                         ) {
                             Text(
-                                text = "↺ 恢复全CP初始值",
+                                text = "↺ 恢复默认",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = SongTheme.colors.primary,
@@ -645,11 +638,11 @@ fun AchievementCalculatorBottomSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(text = "Note", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = SongTheme.colors.textMain, modifier = Modifier.width(36.dp))
-                                Text(text = "CP", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                                Text(text = "PF", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF97316), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                                Text(text = "GR", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDB2777), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                                Text(text = "GD", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                                Text(text = "MS", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE11D48), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                                Text(text = "CP", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEEBC21), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                                Text(text = "PF", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF3A11B), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                                Text(text = "GR", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDE5291), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                                Text(text = "GD", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF45BD53), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                                Text(text = "MS", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF808080), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                                 Text(text = "总计/物量", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SongTheme.colors.textMuted, textAlign = TextAlign.End, modifier = Modifier.width(58.dp))
                             }
 
@@ -689,9 +682,8 @@ fun AchievementCalculatorBottomSheet(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text(text = "🛡️", fontSize = 11.sp)
                                     Text(
-                                        text = "根据当前绝赞判定的鸟加 (100.5000%) 容错:",
+                                        text = "当前判定细则下的鸟加容错",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = Color(0xFF1F2937)
@@ -707,9 +699,6 @@ fun AchievementCalculatorBottomSheet(
                                         fontWeight = FontWeight.Bold,
                                         color = Color(0xFFDB2777)
                                     )
-                                    if (breakTolerance.achievable) {
-                                        Text(text = "(严格 > 100.5%)", fontSize = 9.5.sp, color = SongTheme.colors.textMuted)
-                                    }
                                 }
                             }
                         }
@@ -787,8 +776,8 @@ fun AchievementCalculatorBottomSheet(
                                 ) {
                                     Text(text = "达成率", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = SongTheme.colors.textMuted, modifier = Modifier.width(84.dp))
                                     Text(text = "鸟加容错", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDB2777), textAlign = TextAlign.Center, modifier = Modifier.width(52.dp))
-                                    Text(text = "P0.75", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                                    Text(text = "P0.50", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                                    Text(text = "50落", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF3A11B), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                                    Text(text = "100落", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF3A11B), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                                     Text(text = "G2000", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDB2777), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                                     Text(text = "G1500", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDB2777), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                                     Text(text = "G1250", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDB2777), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
@@ -827,7 +816,7 @@ fun AchievementCalculatorBottomSheet(
                                                         .background(Color(0xFFFEF3C7))
                                                         .padding(horizontal = 2.dp, vertical = 1.dp)
                                                 ) {
-                                                    Text(text = "推荐", fontSize = 7.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
+                                                    Text(text = "最有可能", fontSize = 7.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
                                                 }
                                             }
                                         }
@@ -840,7 +829,7 @@ fun AchievementCalculatorBottomSheet(
                                         ) {
                                             if (tol.achievable) {
                                                 Text(
-                                                    text = "+${tol.tolerance}粉",
+                                                    text = "${tol.tolerance}粉",
                                                     fontSize = 9.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = Color(0xFFDB2777)

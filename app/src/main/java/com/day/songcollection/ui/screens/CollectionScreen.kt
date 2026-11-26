@@ -21,20 +21,27 @@ import androidx.compose.ui.unit.sp
 import com.day.songcollection.model.Song
 import com.day.songcollection.theme.SongTheme
 import com.day.songcollection.ui.components.*
-import com.day.songcollection.viewmodel.MainViewModel
+import com.day.songcollection.ui.dialogs.*
+import com.day.songcollection.viewmodel.CollectionViewModel
 
 @Composable
 fun CollectionScreen(
-    viewModel: MainViewModel,
+    viewModel: CollectionViewModel,
+    onSelectSong: (Song) -> Unit,
+    onMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val currentCollection by viewModel.currentCollection.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
     val collectionMetrics by viewModel.collectionMetrics.collectAsState()
     val songs by viewModel.collectionSongs.collectAsState()
-    val searchQuery by viewModel.collectionSearchQuery.collectAsState()
-    val useFitConstant by viewModel.useFitConstant.collectAsState()
-    val filterState by viewModel.filterState.collectAsState()
-    val sortState by viewModel.sortState.collectAsState()
+    val analytics by viewModel.analytics.collectAsState()
+    val allSongCharts by viewModel.allSongCharts.collectAsState()
+
+    val currentCollection = uiState.currentCollection
+    val searchQuery = uiState.searchQuery
+    val useFitConstant = uiState.useFitConstant
+    val filterState = uiState.filterState
+    val sortState = uiState.sortState
 
     Column(
         modifier = modifier
@@ -84,7 +91,7 @@ fun CollectionScreen(
                     }
                     androidx.compose.foundation.text.BasicTextField(
                         value = searchQuery,
-                        onValueChange = { viewModel.setCollectionSearchQuery(it) },
+                        onValueChange = { viewModel.setSearchQuery(it) },
                         singleLine = true,
                         textStyle = androidx.compose.ui.text.TextStyle(
                             color = SongTheme.colors.textMain,
@@ -98,7 +105,7 @@ fun CollectionScreen(
                         text = "✕",
                         fontSize = 12.sp,
                         color = SongTheme.colors.textMuted,
-                        modifier = Modifier.clickable { viewModel.setCollectionSearchQuery("") }
+                        modifier = Modifier.clickable { viewModel.setSearchQuery("") }
                     )
                 }
             }
@@ -243,10 +250,61 @@ fun CollectionScreen(
                     SongScoreCard(
                         song = song,
                         useFitConstant = useFitConstant,
-                        onClick = { viewModel.selectSong(song) }
+                        onClick = { onSelectSong(song) }
                     )
                 }
             }
         }
+    }
+
+    if (uiState.showFilterSheet) {
+        FilterBottomSheet(
+            filterState = filterState,
+            genres = viewModel.metadata.genres,
+            versions = viewModel.metadata.versions,
+            mapRegions = viewModel.metadata.mapRegions,
+            matchCount = songs.size,
+            onDismiss = { viewModel.showFilter(false) },
+            onApply = { viewModel.setFilterState(it) },
+            onReset = { viewModel.resetFilterState() }
+        )
+    }
+
+    if (uiState.showSortSheet) {
+        SortBottomSheet(
+            sortState = sortState,
+            onDismiss = { viewModel.showSort(false) },
+            onApply = { viewModel.setSortState(it) },
+            onReset = { viewModel.setSortState(com.day.songcollection.model.SortState()) }
+        )
+    }
+
+    if (uiState.showAnalyticsSheet) {
+        AnalyticsBottomSheet(
+            analytics = analytics,
+            onDismiss = { viewModel.showAnalytics(false) }
+        )
+    }
+
+    if (uiState.showCollectionSelector) {
+        CollectionSelectorDialog(
+            collections = uiState.collections,
+            selectedCollection = currentCollection,
+            onSelect = { viewModel.selectCollection(it) },
+            onCreateCollection = { name, icon -> onMessage(viewModel.createCollection(name, icon)) },
+            onUpdateCollection = { id, name, icon -> onMessage(viewModel.updateCollection(id, name, icon)) },
+            onDeleteCollection = { id -> onMessage(viewModel.deleteCollection(id)) },
+            onDismiss = { viewModel.showCollectionSelector(false) }
+        )
+    }
+
+    if (uiState.showBatchImportDialog) {
+        BatchImportDialog(
+            collections = uiState.collections,
+            currentCollection = currentCollection,
+            allSongCharts = allSongCharts,
+            onConfirmImport = { target, keys -> onMessage(viewModel.batchImport(target, keys)) },
+            onDismiss = { viewModel.showBatchImport(false) }
+        )
     }
 }

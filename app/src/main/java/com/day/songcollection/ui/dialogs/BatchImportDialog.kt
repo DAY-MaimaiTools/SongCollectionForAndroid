@@ -37,7 +37,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.day.songcollection.model.BatchImportChartItem
 import com.day.songcollection.model.CollectionSummary
 import com.day.songcollection.theme.SongTheme
-import com.day.songcollection.viewmodel.MainViewModel
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -114,13 +113,12 @@ fun Modifier.drawLazyListScrollbar(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BatchImportDialog(
-    viewModel: MainViewModel,
+    collections: List<CollectionSummary>,
+    currentCollection: CollectionSummary,
+    allSongCharts: List<BatchImportChartItem>,
+    onConfirmImport: (CollectionSummary, List<String>) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val collections by viewModel.collections.collectAsState()
-    val currentCollection by viewModel.currentCollection.collectAsState()
-    val allSongCharts by viewModel.allSongCharts.collectAsState()
-
     var selectedDiffs by remember { mutableStateOf(setOf(3, 4)) }
     var selectedPresets by remember { mutableStateOf(setOf<String>()) }
     var sliderRange by remember { mutableStateOf(12.0f..15.0f) }
@@ -674,7 +672,7 @@ fun BatchImportDialog(
                                     if (canConfirm) Color(0xFF2563EB) else Color(0xFF2563EB).copy(alpha = 0.4f)
                                 )
                                 .clickable(enabled = canConfirm) {
-                                    viewModel.batchImport(targetCollection, matches.map { it.key })
+                                    onConfirmImport(targetCollection, matches.map { it.key })
                                 }
                                 .padding(horizontal = 18.dp, vertical = 8.dp),
                             contentAlignment = Alignment.Center

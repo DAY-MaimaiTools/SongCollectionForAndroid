@@ -81,13 +81,13 @@ fun CollectionSelectorDialog(
             ) {
                 Column {
                     Text(
-                        text = "推分合集 / 歌单管理",
+                        text = "合集管理",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = SongTheme.colors.textMain
                     )
                     Text(
-                        text = "共 ${collections.size} 个合集 · 支持自定义增删改",
+                        text = "共 ${collections.size} 个合集",
                         fontSize = 11.sp,
                         color = SongTheme.colors.textMuted
                     )
@@ -218,12 +218,6 @@ fun CollectionSelectorDialog(
                             )
                         }
                     }
-
-                    Text(
-                        text = "支持增删改",
-                        fontSize = 10.sp,
-                        color = SongTheme.colors.textSubtle
-                    )
                 }
 
                 if (customCollections.isEmpty()) {
@@ -247,7 +241,7 @@ fun CollectionSelectorDialog(
                                 color = SongTheme.colors.textMuted
                             )
                             Text(
-                                text = "点击右上角「+ 新建合集」创建属于你的歌单",
+                                text = "点击右上角「+ 新建合集」",
                                 fontSize = 11.sp,
                                 color = SongTheme.colors.textSubtle
                             )

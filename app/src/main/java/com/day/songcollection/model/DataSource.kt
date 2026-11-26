@@ -2,10 +2,8 @@ package com.day.songcollection.model
 
 enum class SourceStatus(val label: String) {
     UP_TO_DATE("最新"),
-    CONNECTED("已连接"),
-    BINDING("绑定中"),
-    SUPPORTED("支持PC游玩次数"),
-    SYNCED("已绑定云端")
+    CONNECTED("已绑定"),
+    BINDING("可绑定"),
 }
 
 data class DataSourceItem(
@@ -16,11 +14,4 @@ data class DataSourceItem(
     val description: String,
     val updateTime: String,
     val actionText: String
-)
-
-data class CloudSyncState(
-    val userId: String = "TimeMaster",
-    val collectionCount: Int = 2,
-    val isLinked: Boolean = true,
-    val lastSyncTime: String = "今天 09:12"
 )

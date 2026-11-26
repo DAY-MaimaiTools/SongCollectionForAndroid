@@ -71,7 +71,7 @@ fun AnalyticsBottomSheet(
                     }
                     Column {
                         Text(
-                            text = "全量成绩深度统计看板",
+                            text = "统计看板",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = SongTheme.colors.textMain
@@ -194,7 +194,6 @@ fun AnalyticsBottomSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(text = "🏆", fontSize = 14.sp)
                         Text(
                             text = "达成率评级阶梯分布",
                             fontSize = 13.sp,
@@ -251,7 +250,7 @@ fun AnalyticsBottomSheet(
             // 3. AP / FC 全连统计 (With Asset Resource Badges)
             MetricProgressSection(
                 title = "AP / FC 全连统计",
-                titleIcon = "🏅",
+                titleIcon = "",
                 items = analytics.apFcStats.map { item ->
                     val assetName = when (item.tag) {
                         "AP+" -> "UI_CHR_PlayBonus_APp.png"
@@ -281,7 +280,7 @@ fun AnalyticsBottomSheet(
             // 4. FS / FDX 同步统计 (With Asset Resource Badges)
             MetricProgressSection(
                 title = "FS / FDX 同步统计",
-                titleIcon = "✨",
+                titleIcon = "",
                 items = analytics.syncStats.map { item ->
                     val assetName = when (item.tag) {
                         "FDX+" -> "UI_CHR_PlayBonus_FSDp.png"
@@ -311,7 +310,7 @@ fun AnalyticsBottomSheet(
             // 5. DX 分星级分布 (With Asset Resource Badges)
             MetricProgressSection(
                 title = "DX 分星级分布",
-                titleIcon = "🌟",
+                titleIcon = "",
                 items = analytics.dxStarStats.map { item ->
                     val starNum = item.tag.filter { it.isDigit() }.toIntOrNull() ?: 1
                     val assetName = "UI_GAM_DXScoreIcon_$starNum.png"

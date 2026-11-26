@@ -5,54 +5,43 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.day.songcollection.theme.SongCollectionTheme
 import com.day.songcollection.theme.SongTheme
 import com.day.songcollection.ui.components.BottomNavBar
-import com.day.songcollection.ui.dialogs.*
 import com.day.songcollection.ui.screens.*
-import com.day.songcollection.viewmodel.MainTab
-import com.day.songcollection.viewmodel.MainViewModel
+import com.day.songcollection.viewmodel.*
 
 @Composable
 fun MainApp(
-    viewModel: MainViewModel = viewModel()
+    mainViewModel: MainViewModel = viewModel(),
+    collectionViewModel: CollectionViewModel = viewModel(),
+    searchViewModel: SearchViewModel = viewModel(),
+    detailViewModel: SongDetailViewModel = viewModel(),
+    settingsViewModel: SettingsViewModel = viewModel()
 ) {
-    val activeTab by viewModel.activeTab.collectAsState()
-    val selectedSong by viewModel.selectedSong.collectAsState()
-
-    val showFilterSheet by viewModel.showFilterSheet.collectAsState()
-    val showSortSheet by viewModel.showSortSheet.collectAsState()
-    val showAdvancedSearchSheet by viewModel.showAdvancedSearchSheet.collectAsState()
-    val showAnalyticsSheet by viewModel.showAnalyticsSheet.collectAsState()
-    val showCollectionSelector by viewModel.showCollectionSelector.collectAsState()
-    val showBatchImportDialog by viewModel.showBatchImportDialog.collectAsState()
-
-    val filterState by viewModel.filterState.collectAsState()
-    val sortState by viewModel.sortState.collectAsState()
-    val advancedSearchState by viewModel.advancedSearchState.collectAsState()
-    val collections by viewModel.collections.collectAsState()
-    val currentCollection by viewModel.currentCollection.collectAsState()
-    val analytics by viewModel.analytics.collectAsState()
-    val collectionSongs by viewModel.collectionSongs.collectAsState()
-    val snackbarMessage by viewModel.snackbarMessage.collectAsState()
+    val mainState by mainViewModel.uiState.collectAsState()
+    val collectionState by collectionViewModel.uiState.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(snackbarMessage) {
-        snackbarMessage?.let { msg ->
+    LaunchedEffect(mainState.snackbarMessage) {
+        mainState.snackbarMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg)
-            viewModel.clearSnackbar()
+            mainViewModel.clearSnackbar()
         }
     }
 
-    val themeMode by viewModel.themeMode.collectAsState()
     val isSystemDark = androidx.compose.foundation.isSystemInDarkTheme()
-    val darkTheme = when (themeMode) {
+    val darkTheme = when (mainState.themeMode) {
         "dark" -> true
         "light" -> false
         else -> isSystemDark
+    }
+
+    val openSongDetail: (com.day.songcollection.model.Song) -> Unit = { song ->
+        detailViewModel.bindSong(song)
+        mainViewModel.selectSong(song)
     }
 
     SongCollectionTheme(darkTheme = darkTheme) {
@@ -60,11 +49,10 @@ fun MainApp(
             modifier = Modifier.fillMaxSize(),
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
-                // Show bottom nav bar only when not in detail view
-                if (selectedSong == null) {
+                if (mainState.selectedSong == null) {
                     BottomNavBar(
-                        selectedTab = activeTab,
-                        onTabSelected = { viewModel.setTab(it) }
+                        selectedTab = mainState.activeTab,
+                        onTabSelected = { mainViewModel.setTab(it) }
                     )
                 }
             }
@@ -75,76 +63,35 @@ fun MainApp(
                     .background(SongTheme.colors.bgApp)
                     .padding(paddingValues)
             ) {
+                val selectedSong = mainState.selectedSong
                 if (selectedSong != null) {
                     SongDetailScreen(
-                        song = selectedSong!!,
-                        viewModel = viewModel
+                        song = selectedSong,
+                        viewModel = detailViewModel,
+                        collections = collectionState.collections,
+                        onBack = { mainViewModel.clearSelectedSong() },
+                        onMessage = { mainViewModel.showMessage(it) }
                     )
                 } else {
-                    when (activeTab) {
-                        MainTab.COLLECTION -> CollectionScreen(viewModel = viewModel)
-                        MainTab.SEARCH -> SearchScreen(viewModel = viewModel)
-                        MainTab.SETTINGS -> SettingsScreen(viewModel = viewModel)
+                    when (mainState.activeTab) {
+                        MainTab.COLLECTION -> CollectionScreen(
+                            viewModel = collectionViewModel,
+                            onSelectSong = openSongDetail,
+                            onMessage = { mainViewModel.showMessage(it) }
+                        )
+                        MainTab.SEARCH -> SearchScreen(
+                            viewModel = searchViewModel,
+                            onSelectSong = openSongDetail,
+                            onMessage = { mainViewModel.showMessage(it) }
+                        )
+                        MainTab.SETTINGS -> SettingsScreen(
+                            viewModel = settingsViewModel,
+                            themeMode = mainState.themeMode,
+                            onThemeModeChange = { mainViewModel.setThemeMode(it) },
+                            onMessage = { mainViewModel.showMessage(it) }
+                        )
                     }
                 }
-            }
-
-            // Bottom Sheets & Dialogs
-            if (showFilterSheet) {
-                FilterBottomSheet(
-                    filterState = filterState,
-                    viewModel = viewModel,
-                    matchCount = collectionSongs.size,
-                    onDismiss = { viewModel.showFilter(false) },
-                    onApply = { viewModel.setFilterState(it) },
-                    onReset = { viewModel.resetFilterState() }
-                )
-            }
-
-            if (showSortSheet) {
-                SortBottomSheet(
-                    sortState = sortState,
-                    onDismiss = { viewModel.showSort(false) },
-                    onApply = { viewModel.setSortState(it) },
-                    onReset = { viewModel.setSortState(com.day.songcollection.model.SortState()) }
-                )
-            }
-
-            if (showAdvancedSearchSheet) {
-                AdvancedSearchBottomSheet(
-                    advancedSearchState = advancedSearchState,
-                    viewModel = viewModel,
-                    matchCount = 124,
-                    onDismiss = { viewModel.showAdvancedSearch(false) },
-                    onApply = { viewModel.setAdvancedSearchState(it) },
-                    onReset = { viewModel.resetAdvancedSearchState() }
-                )
-            }
-
-            if (showAnalyticsSheet) {
-                AnalyticsBottomSheet(
-                    analytics = analytics,
-                    onDismiss = { viewModel.showAnalytics(false) }
-                )
-            }
-
-            if (showCollectionSelector) {
-                CollectionSelectorDialog(
-                    collections = collections,
-                    selectedCollection = currentCollection,
-                    onSelect = { viewModel.selectCollection(it) },
-                    onCreateCollection = { name, icon -> viewModel.createCollection(name, icon) },
-                    onUpdateCollection = { id, name, icon -> viewModel.updateCollection(id, name, icon) },
-                    onDeleteCollection = { id -> viewModel.deleteCollection(id) },
-                    onDismiss = { viewModel.showCollectionSelector(false) }
-                )
-            }
-
-            if (showBatchImportDialog) {
-                BatchImportDialog(
-                    viewModel = viewModel,
-                    onDismiss = { viewModel.showBatchImport(false) }
-                )
             }
         }
     }

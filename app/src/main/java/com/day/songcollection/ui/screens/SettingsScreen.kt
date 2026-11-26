@@ -21,18 +21,20 @@ import com.day.songcollection.model.SourceStatus
 import com.day.songcollection.theme.SongTheme
 import com.day.songcollection.ui.components.SettingsTopAppBar
 import com.day.songcollection.ui.dialogs.DataSourceAuthDialog
-import com.day.songcollection.viewmodel.MainViewModel
+import com.day.songcollection.viewmodel.SettingsViewModel
 
 @Composable
 fun SettingsScreen(
-    viewModel: MainViewModel,
+    viewModel: SettingsViewModel,
+    themeMode: String,
+    onThemeModeChange: (String) -> Unit,
+    onMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val dataSources by viewModel.dataSources.collectAsState()
-    val scoreProviders by viewModel.scoreProviders.collectAsState()
-    val cloudSyncState by viewModel.cloudSyncState.collectAsState()
-    val authDialogSource by viewModel.authDialogSource.collectAsState()
-    val themeMode by viewModel.themeMode.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
+    val dataSources = uiState.dataSources
+    val scoreProviders = uiState.scoreProviders
+    val authDialogSource = uiState.authDialogSource
 
     Column(
         modifier = modifier
@@ -50,64 +52,6 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // User Identifier Strip
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(SongTheme.colors.bgCard)
-                    .border(1.dp, SongTheme.colors.border, RoundedCornerShape(12.dp))
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(SongTheme.colors.primary.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(text = "👤", fontSize = 16.sp)
-                    }
-                    Column {
-                        Text(
-                            text = "DX_Player",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = SongTheme.colors.textMain
-                        )
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(SongTheme.colors.bgCardSub)
-                                .padding(horizontal = 4.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = "ID: 2849102",
-                                fontSize = 9.5.sp,
-                                color = SongTheme.colors.textMuted
-                            )
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(SongTheme.colors.bgCardSub)
-                        .border(1.dp, SongTheme.colors.border, RoundedCornerShape(14.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(text = "切换 ▾", fontSize = 11.sp, color = SongTheme.colors.textMuted)
-                }
-            }
 
             // Section: Appearance & Theme
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -144,7 +88,7 @@ fun SettingsScreen(
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(bg)
                                 .then(border)
-                                .clickable { viewModel.setThemeMode(modeKey) }
+                                .clickable { onThemeModeChange(modeKey) }
                                 .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -162,7 +106,7 @@ fun SettingsScreen(
             // Section: Song Data Sources
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "曲目与拟合数据源 (Song & Difficulty)",
+                    text = "元数据源",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = SongTheme.colors.textMuted
@@ -171,7 +115,7 @@ fun SettingsScreen(
                 dataSources.forEach { item ->
                     DataSourceCard(
                         item = item,
-                        onAction = { viewModel.syncDataSource(item) }
+                        onAction = { viewModel.syncDataSource(item, onMessage) }
                     )
                 }
             }
@@ -188,90 +132,9 @@ fun SettingsScreen(
                 scoreProviders.forEach { item ->
                     DataSourceCard(
                         item = item,
-                        onAction = { viewModel.syncScoreProvider(item) },
+                        onAction = { viewModel.syncScoreProvider(item, onMessage) },
                         onClick = { viewModel.showScoreAuth(item.id) }
                     )
-                }
-            }
-
-            // Section: Cloud Sync
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "合集与留言云端数据 (Cloud Sync)",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SongTheme.colors.textMuted
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(SongTheme.colors.bgCard)
-                        .border(1.dp, SongTheme.colors.border, RoundedCornerShape(12.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(text = "💬", fontSize = 15.sp)
-                            Text(
-                                text = "合集与留言云端备份",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = SongTheme.colors.textMain
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFF10B981).copy(alpha = 0.12f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "已绑定云端",
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF10B981)
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = "个人标识: ${cloudSyncState.userId} · ${cloudSyncState.collectionCount} 个本地与云端合集",
-                        fontSize = 11.5.sp,
-                        color = SongTheme.colors.textMuted
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { viewModel.syncCloud() },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(text = "🔄 同步收藏", fontSize = 12.sp, color = SongTheme.colors.primary)
-                        }
-
-                        Button(
-                            onClick = { viewModel.uploadCloud() },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = SongTheme.colors.primary)
-                        ) {
-                            Text(text = "☁️ 上传收藏", fontSize = 12.sp, color = Color.White)
-                        }
-                    }
                 }
             }
 
@@ -295,6 +158,7 @@ fun SettingsScreen(
         DataSourceAuthDialog(
             sourceId = sourceId,
             viewModel = viewModel,
+            onMessage = onMessage,
             onDismiss = { viewModel.showScoreAuth(null) }
         )
     }
@@ -334,9 +198,8 @@ private fun DataSourceCard(
                     color = SongTheme.colors.textMain
                 )
                 val statusColor = when (item.status) {
-                    SourceStatus.UP_TO_DATE, SourceStatus.CONNECTED, SourceStatus.SYNCED -> Color(0xFF10B981)
+                    SourceStatus.UP_TO_DATE, SourceStatus.CONNECTED -> Color(0xFF10B981)
                     SourceStatus.BINDING -> Color(0xFFF59E0B)
-                    SourceStatus.SUPPORTED -> Color(0xFF8B5CF6)
                 }
                 Box(
                     modifier = Modifier

@@ -31,7 +31,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.day.songcollection.MainActivity
 import com.day.songcollection.data.extractUsagiUuid
 import com.day.songcollection.theme.SongTheme
-import com.day.songcollection.viewmodel.MainViewModel
+import com.day.songcollection.viewmodel.SettingsViewModel
 import kotlinx.coroutines.launch
 
 data class ScoreAuthConfig(
@@ -83,7 +83,8 @@ fun scoreAuthConfig(sourceId: String): ScoreAuthConfig = when (sourceId) {
 @Composable
 fun DataSourceAuthDialog(
     sourceId: String,
-    viewModel: MainViewModel,
+    viewModel: SettingsViewModel,
+    onMessage: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val config = remember(sourceId) { scoreAuthConfig(sourceId) }
@@ -113,8 +114,8 @@ fun DataSourceAuthDialog(
         errorMessage = null
         errorCode = null
         coroutineScope.launch {
-            val result = if (oauthMode) viewModel.completeLxnsOAuth(value)
-                else viewModel.syncScoreSource(config.sourceId, value, rememberCredential)
+            val result = if (oauthMode) viewModel.completeLxnsOAuth(value, onMessage)
+                else viewModel.syncScoreSource(config.sourceId, value, rememberCredential, onMessage)
             isSyncing = false
             result.fold(
                 onSuccess = { onDismiss() },
@@ -471,7 +472,7 @@ fun DataSourceAuthDialog(
                                 errorMessage = null
                                 errorCode = null
                                 nfcNoticeVisible = false
-                                viewModel.clearScoreCredential(config.sourceId)
+                                viewModel.clearScoreCredential(config.sourceId, onMessage)
                             }
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {

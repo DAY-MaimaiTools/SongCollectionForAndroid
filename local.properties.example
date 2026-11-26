@@ -1,0 +1,5 @@
+# Copy these settings into ignored local.properties or provide equivalent environment variables.
+# Base URL of the Usagi otoge API (not the song-collections-api relay).
+USAGI_API_BASE_URL=https://api.turou.fun/otoge
+USAGI_DEV_TOKEN=
+# BuildConfig values are included in the APK; a distributed APK cannot keep this token secret.
