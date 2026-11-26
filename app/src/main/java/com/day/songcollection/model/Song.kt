@@ -4,7 +4,7 @@ import androidx.compose.ui.graphics.Color
 import com.day.songcollection.theme.*
 
 enum class Difficulty(val shortName: String, val fullName: String, val color: Color) {
-    BASIC("BAS", "Basic", DiffBasic),
+    BASIC("BS", "Basic", DiffBasic),
     ADVANCED("ADV", "Advanced", DiffAdvanced),
     EXPERT("EXP", "Expert", DiffExpert),
     MASTER("MAS", "Master", DiffMaster),

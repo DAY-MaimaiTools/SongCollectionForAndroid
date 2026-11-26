@@ -57,19 +57,19 @@ object DataSourceRegistry {
         return listOf(
             DataSourceItem(
                 id = "usagi_meta",
-                icon = "📚",
-                name = "曲目元数据库",
+                icon = "",
+                name = "歌曲数据源",
                 status = SourceStatus.UP_TO_DATE,
-                description = "官方曲目列表、物量、BPM 与别名索引",
+                description = "歌曲基础信息，从Usagi获取",
                 updateTime = "🕒 本地曲库版本 ${version ?: "-"}",
                 actionText = "检查更新"
             ),
             DataSourceItem(
                 id = "usagi_fit",
-                icon = "✨",
+                icon = "",
                 name = "谱面拟合定数",
                 status = if (hasFit) SourceStatus.UP_TO_DATE else SourceStatus.BINDING,
-                description = "水鱼查分器全网拟合定数与方差",
+                description = "水鱼查分器的拟合数据",
                 updateTime = if (hasFit) {
                     "🕒 上次同步: ${chartStatsRepository!!.updateTime} · ${chartStatsRepository.count} 条"
                 } else {

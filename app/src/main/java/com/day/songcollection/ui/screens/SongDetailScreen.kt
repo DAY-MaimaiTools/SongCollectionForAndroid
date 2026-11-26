@@ -3,6 +3,7 @@ package com.day.songcollection.ui.screens
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -187,8 +188,9 @@ fun SongDetailScreen(
                             fontWeight = FontWeight.Black,
                             color = SongTheme.colors.textMain,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .basicMarquee(iterations = Int.MAX_VALUE)
                         )
                     }
                     MetaLineItem(label = "类别", value = song.genre, barColor = selectedDiff.color)
@@ -329,9 +331,9 @@ fun SongDetailScreen(
                     val delta = BigDecimal.valueOf(currentChart?.officialConstant?: 0.0)
                         .minus(BigDecimal.valueOf(currentChart?.fitConstant ?: 0.0).setScale(2,
                             RoundingMode.CEILING))
-                    val sign = if(delta > BigDecimal.ZERO) "+" else ""
+                    val sign = if(delta < BigDecimal.ZERO) "+" else "-"
                     val fitStr = if (currentChart != null) {
-                        String.format(Locale.getDefault(),"%.2f (%s%.2f)",currentChart.fitConstant,sign,delta)
+                        String.format(Locale.getDefault(),"%.2f (%s%.2f)",currentChart.fitConstant,sign,delta.abs())
                     } else "—"
                     SpecColumn(
                         label = "拟合难度",
@@ -351,7 +353,7 @@ fun SongDetailScreen(
                         modifier = Modifier.weight(1f)
                     )
                     SpecColumn(
-                        label = "平均达成",
+                        label = "平均达成率",
                         value = currentChart?.avgAchievement?.takeIf { it > 0 }?.let { "%.2f%%".format(it) } ?: "—",
                         modifier = Modifier.weight(1f)
                     )
@@ -647,10 +649,10 @@ fun SongDetailScreen(
                         )
                     }
 
-                    // Alias Chips Flow
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         aliasList.take(5).forEach { alias ->
                             Box(
