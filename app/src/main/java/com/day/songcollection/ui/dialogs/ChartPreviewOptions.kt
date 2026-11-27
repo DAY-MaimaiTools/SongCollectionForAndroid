@@ -45,7 +45,7 @@ internal class PreviewOptions(private val prefs: SharedPreferences) {
         Slider(slideDelayStep / 10f, { slideDelayStep = (it * 10).roundToInt() }, valueRange = -1f..1f, steps = 19,
             onValueChangeFinished = { prefs.edit().putInt("slideDelayStep", slideDelayStep).apply() })
         Text("显示设置")
-        Mode("镜像",listOf("无","左右翻","上下翻","全翻"),display.mirror) { save(display.copy(mirror=it)) }
+        Mode("镜像",listOf("无","左右反","上下反","全反"),display.mirror) { save(display.copy(mirror=it)) }
         Mode("判定线",listOf("无","判定点","判定线","判定区"),display.judgment) { save(display.copy(judgment=it)) }
         Toggle("显示判定点打击特效",display.effects) { save(display.copy(effects=it)) }
         Toggle("星星头旋转",display.rotation) { save(display.copy(rotation=it)) }
