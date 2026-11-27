@@ -49,15 +49,18 @@ internal class PreviewOptions(private val prefs: SharedPreferences) {
     var soundOffset by mutableIntStateOf(prefs.getInt("soundOffset",0).coerceIn(-200,200)); private set
 
     @Composable
-    fun Controls() {
+    fun GameControls() {
         Text("音符流速 · $scroll")
         Slider(scroll, { scroll = it }, valueRange = 3f..9f, steps = 23,
             onValueChangeFinished = { prefs.edit().putFloat("scroll", scroll).apply() })
         Text("星星延迟 · ${slideDelayStep / 10f}")
         Slider(slideDelayStep / 10f, { slideDelayStep = (it * 10).roundToInt() }, valueRange = -1f..1f, steps = 19,
             onValueChangeFinished = { prefs.edit().putInt("slideDelayStep", slideDelayStep).apply() })
-        Text("显示设置")
         Mode("镜像",listOf("无","左右反","上下反","全反"),display.mirror) { save(display.copy(mirror=it)) }
+    }
+
+    @Composable
+    fun DisplayControls() {
         Mode("判定线",listOf("无","判定点","判定线","判定区"),display.judgment) { save(display.copy(judgment=it)) }
         Toggle("显示判定点打击特效",display.effects) { save(display.copy(effects=it)) }
         Toggle("星星头旋转",display.rotation) { save(display.copy(rotation=it)) }
@@ -67,6 +70,10 @@ internal class PreviewOptions(private val prefs: SharedPreferences) {
         val rates = listOf(0,120,60)
         Mode("帧率限制",listOf("不限制","120 FPS","60 FPS"),rates.indexOf(display.fps)) { save(display.copy(fps=rates[it])) }
         Mode("预览画质",listOf("流畅","均衡","高画质"),display.quality) { save(display.copy(quality=it)) }
+    }
+
+    @Composable
+    fun AudioControls() {
         Volume("音乐", music, { music = it }) { prefs.edit().putFloat("music", music).apply() }
         Volume("正解音", answer, { answer = it }) { prefs.edit().putFloat("answer", answer).apply() }
         Volume("击打音", hit, { hit = it }) { prefs.edit().putFloat("hit", hit).apply() }

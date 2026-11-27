@@ -798,7 +798,7 @@ private fun ScoreSourceDropdown(
             Text("数据源:", fontSize = 11.sp, color = SongTheme.colors.textMuted)
             Text(
                 text = when {
-                    sources.isEmpty() -> "暂无成绩"
+                    sources.isEmpty() -> "无成绩源"
                     selected !in sources -> "未选择"
                     else -> DataSourceRegistry.sourceLabel(selected)
                 },

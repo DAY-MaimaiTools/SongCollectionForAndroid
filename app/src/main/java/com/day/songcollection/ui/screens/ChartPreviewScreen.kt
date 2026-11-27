@@ -70,6 +70,7 @@ internal fun ChartPreviewScreen(song: Song, type: ChartType, difficulty: Difficu
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Playback(assets: PreviewAssets, onError: (String) -> Unit) {
     val owner = LocalLifecycleOwner.current
@@ -183,14 +184,16 @@ private fun Playback(assets: PreviewAssets, onError: (String) -> Unit) {
         }
     }
     var panel by remember { mutableStateOf<String?>(null) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (label in listOf("Simai 原文", "预览设置")) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (label in listOf("Simai 原文", "游戏设置", "显示设置", "音频设置")) {
             FilterChip(selected = panel == label, onClick = { panel = if (panel == label) null else label }, label = { Text(label) })
         }
     }
     when (panel) {
         "Simai 原文" -> SimaiLines(assets.lines, drag ?: position, playing && drag == null, ::playbackMs, ::seek)
-        "预览设置" -> options.Controls()
+        "游戏设置" -> options.GameControls()
+        "显示设置" -> options.DisplayControls()
+        "音频设置" -> options.AudioControls()
     }
 }
 
