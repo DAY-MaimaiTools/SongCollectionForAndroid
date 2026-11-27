@@ -9,7 +9,7 @@ import kotlin.math.*
 
 internal data class StageDisplay(val mirror: Int = 0, val judgment: Int = 2, val effects: Boolean = true,
     val rotation: Boolean = true, val pink: Boolean = false, val highlight: Boolean = false,
-    val normalBreak: Boolean = false, val fireworks: Boolean = true, val fps: Int = 0, val quality: Int = 1)
+    val fireworks: Boolean = true, val fps: Int = 0, val quality: Int = 1)
 
 internal class ChartStage(context: Context, private val assets: PreviewAssets) : TextureView(context), TextureView.SurfaceTextureListener, Choreographer.FrameCallback {
     private val frames = Choreographer.getInstance()
@@ -50,6 +50,7 @@ internal class ChartStage(context: Context, private val assets: PreviewAssets) :
     private val materials = NoteMaterials(resources)
     private val keysX = FloatArray(9, ::x); private val keysY = FloatArray(9, ::y)
     private val notes = assets.notes
+    private val fireworks = TouchFirework(notes)
     private val slideSpin = DoubleArray(notes.size) { i ->
         var length = 0.0
         var duration = 0.0
@@ -82,6 +83,7 @@ internal class ChartStage(context: Context, private val assets: PreviewAssets) :
         if (settings.judgment >= 2) { ink(Color.WHITE, .012f); c.drawCircle(0f, 0f, 1f, paint) }
         ink(Color.WHITE)
         if (settings.judgment != 0) for (k in 1..8) { c.drawCircle(keysX[k], keysY[k], .024f, paint) }
+        if (settings.fireworks) fireworks.draw(c,t)
         var lo = 0; var hi = notes.size
         while (lo < hi) { val mid = (lo + hi) ushr 1; if (latest[mid] + 160 < t) lo = mid + 1 else hi = mid }
         var last = lo
@@ -125,7 +127,7 @@ internal class ChartStage(context: Context, private val assets: PreviewAssets) :
         val progress = ((t - track.start) / (track.end - track.start).coerceAtLeast(1.0)).coerceIn(0.0, 1.0)
         val total = track.legs.sumOf { assets.geometry.points(it).size / 2 - 1 }
         var cursor = progress * total
-        val color = if (track.isBreak && !settings.normalBreak) ORANGE else if (note.simultaneous) GOLD else BLUE
+        val color = if (track.isBreak) ORANGE else if (note.simultaneous) GOLD else BLUE
         for (leg in track.legs) {
             val xy = assets.geometry.points(leg); val count = xy.size / 2 - 1
             if (cursor < count || cursor == count.toDouble() && leg === track.legs.last()) {
@@ -173,7 +175,6 @@ internal class ChartStage(context: Context, private val assets: PreviewAssets) :
         if (t > headEnd) {
             val f = ((t-headEnd)/160).toFloat(); ink(color,.021f); paint.alpha = ((1-f)*255).toInt()
             if (settings.effects) c.drawCircle(px,py,.075f+.11f*f,paint)
-            if (settings.fireworks && 'f' in n.flags) for (i in 1..8) c.drawLine(px+keysX[i]*.13f,py+keysY[i]*.13f,px+keysX[i]*(.14f+.17f*f),py+keysY[i]*(.14f+.17f*f),paint)
             return
         }
         val variant = if ('b' in n.flags) 2 else if (n.simultaneous) 1 else 0

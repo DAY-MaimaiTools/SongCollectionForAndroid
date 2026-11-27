@@ -23,18 +23,20 @@ internal class PreviewOptions(private val prefs: SharedPreferences) {
         mirror = prefs.getInt("mirrorMode", if (prefs.getBoolean("mirror",false)) 1 else 0),
         judgment = prefs.getInt("judgment",2), effects = prefs.getBoolean("effects",true),
         rotation = prefs.getBoolean("rotation",true), pink = prefs.getBoolean("pink",false),
-        highlight = prefs.getBoolean("highlight",false), normalBreak = prefs.getBoolean("normalBreak",false),
-        fireworks = prefs.getBoolean("fireworks",true), fps = prefs.getInt("fps",0), quality = prefs.getInt("quality",1)
+        highlight = prefs.getBoolean("highlight",false), fireworks = prefs.getBoolean("fireworks",true),
+        fps = prefs.getInt("fps",0), quality = prefs.getInt("quality",1)
     )); private set
     private fun save(value: StageDisplay) {
         display = value
         with(value) { prefs.edit().putInt("mirrorMode",mirror).putInt("judgment",judgment).putBoolean("effects",effects)
             .putBoolean("rotation",rotation).putBoolean("pink",pink).putBoolean("highlight",highlight)
-            .putBoolean("normalBreak",normalBreak).putBoolean("fireworks",fireworks).putInt("fps",fps).putInt("quality",quality).apply() }
+            .putBoolean("fireworks",fireworks).putInt("fps",fps).putInt("quality",quality).apply() }
     }
     var music by mutableFloatStateOf(prefs.getFloat("music", .8f)); private set
     var answer by mutableFloatStateOf(prefs.getFloat("answer", .6f)); private set
     var hit by mutableFloatStateOf(prefs.getFloat("hit", 1f)); private set
+    var musicOffset by mutableIntStateOf(prefs.getInt("musicOffset",0).coerceIn(-2000,2000)); private set
+    var soundOffset by mutableIntStateOf(prefs.getInt("soundOffset",0).coerceIn(-200,200)); private set
 
     @Composable
     fun Controls() {
@@ -51,7 +53,6 @@ internal class PreviewOptions(private val prefs: SharedPreferences) {
         Toggle("星星头旋转",display.rotation) { save(display.copy(rotation=it)) }
         Toggle("使用粉色星星头",display.pink) { save(display.copy(pink=it)) }
         Toggle("高亮保护套",display.highlight) { save(display.copy(highlight=it)) }
-        Toggle("使用标准颜色的绝赞星星",display.normalBreak) { save(display.copy(normalBreak=it)) }
         Toggle("显示烟花特效",display.fireworks) { save(display.copy(fireworks=it)) }
         val rates = listOf(0,120,60)
         Mode("帧率限制",listOf("不限制","120 FPS","60 FPS"),rates.indexOf(display.fps)) { save(display.copy(fps=rates[it])) }
@@ -59,7 +60,20 @@ internal class PreviewOptions(private val prefs: SharedPreferences) {
         Volume("音乐", music, { music = it }) { prefs.edit().putFloat("music", music).apply() }
         Volume("正解音", answer, { answer = it }) { prefs.edit().putFloat("answer", answer).apply() }
         Volume("击打音", hit, { hit = it }) { prefs.edit().putFloat("hit", hit).apply() }
+        OffsetControl("音乐偏移",musicOffset,2000,10) { musicOffset = it; prefs.edit().putInt("musicOffset",it).apply() }
+        OffsetControl("音效偏移",soundOffset,200,5) { soundOffset = it; prefs.edit().putInt("soundOffset",it).apply() }
     }
+}
+
+@Composable
+private fun OffsetControl(label: String, value: Int, limit: Int, step: Int, commit: (Int) -> Unit) {
+    var draft by remember(value) { mutableIntStateOf(value) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("$label · ${if (draft > 0) "+" else ""}$draft ms",Modifier.weight(1f))
+        TextButton(onClick = { draft = 0; commit(0) }, enabled = draft != 0) { Text("归零") }
+    }
+    Slider(draft.toFloat(), { draft = (it/step).roundToInt()*step }, valueRange = -limit.toFloat()..limit.toFloat(),
+        onValueChangeFinished = { commit(draft) })
 }
 
 @Composable

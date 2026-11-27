@@ -56,6 +56,7 @@ internal class CueMixer(events: List<SoundEvent>, samples: Map<Cue, ShortArray>,
         Voice(start, if (cue == Cue.Hold) frame(event.holdUntil) else start + pcm.size, pcm, cue == Cue.Answer)
     } }
     private val ends = IntArray(voices.size).also { a -> for (i in a.indices) a[i] = maxOf(voices[i].end, if (i == 0) Int.MIN_VALUE else a[i-1]) }
+    val endFrame get() = ends.lastOrNull() ?: 0
     fun mix(first: Int, count: Int, mono: FloatArray, answer: Float, hit: Float) {
         mono.fill(0f, 0, count)
         var lo = 0; var hi = voices.size

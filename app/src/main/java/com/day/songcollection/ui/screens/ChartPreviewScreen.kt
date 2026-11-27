@@ -88,12 +88,13 @@ private fun Playback(assets: PreviewAssets, onError: (String) -> Unit) {
             withContext(Dispatchers.IO) { opened = PreviewAudio.open(context,assets) }
             val audio = checkNotNull(opened)
             audio.music = options.music; audio.answer = options.answer; audio.hit = options.hit
+            audio.musicOffset = options.musicOffset; audio.soundOffset = options.soundOffset
             player.setDataSource(audio); source = audio; player.prepareAsync()
         } catch (e: CancellationException) { opened?.close(); throw e }
         catch (e: Exception) { opened?.close(); onError("无法准备预览音频：${e.localizedMessage}") }
     }
     DisposableEffect(player) {
-        player.setOnPreparedListener { duration = it.duration }
+        player.setOnPreparedListener { duration = source?.durationMs() ?: it.duration }
         player.setOnSeekCompleteListener { position = it.currentPosition; stamp = if (playing) it.timestamp else null; seeking = null }
         player.setOnCompletionListener { playing = false; position = duration; stamp = null }
         player.setOnErrorListener { _, _, _ -> onError("无法播放预览音频"); true }
@@ -108,8 +109,22 @@ private fun Playback(assets: PreviewAssets, onError: (String) -> Unit) {
     LaunchedEffect(source,options.music,options.answer,options.hit) {
         source?.let { it.music = options.music; it.answer = options.answer; it.hit = options.hit }
     }
+    LaunchedEffect(source,options.musicOffset,options.soundOffset) {
+        val audio = source ?: return@LaunchedEffect
+        if (audio.musicOffset != options.musicOffset || audio.soundOffset != options.soundOffset) {
+            audio.musicOffset = options.musicOffset; audio.soundOffset = options.soundOffset
+            if (duration > 0) {
+                duration = audio.durationMs()
+                val target = (seeking ?: player.currentPosition).coerceIn(0,duration)
+                seeking = target; stamp = null; player.seekTo(target.toLong(),MediaPlayer.SEEK_CLOSEST)
+            }
+        }
+    }
     LaunchedEffect(playing) { while (playing) {
-        if (seeking == null) { stamp = player.timestamp; position = if (stamp == null) player.currentPosition else playbackMs() }
+        if (seeking == null) {
+            stamp = player.timestamp; position = if (stamp == null) player.currentPosition else playbackMs()
+            if (position >= duration) { player.pause(); playing = false; position = duration; stamp = null; break }
+        }
         delay(100)
     } }
     fun seek(target: Int) {
@@ -136,6 +151,7 @@ private fun Playback(assets: PreviewAssets, onError: (String) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = {
             if (playing) { player.pause(); position = player.currentPosition; stamp = null } else {
+                if (position >= duration && seeking == null) seek(0)
                 player.start(); player.playbackParams = player.playbackParams.setSpeed(speed)
                 if (seeking == null) stamp = player.timestamp
             }

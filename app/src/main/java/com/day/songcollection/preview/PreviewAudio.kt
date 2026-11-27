@@ -13,8 +13,14 @@ import kotlin.math.roundToInt
 /** Seekable PCM WAV. The player decodes one timeline, so BGM and cues share its output latency. */
 internal class PreviewAudio private constructor(private val pcm: RandomAccessFile, private val channels: Int,
     private val mixer: CueMixer) : MediaDataSource() {
-    private val length = pcm.length()
     private val stride = channels * 2
+    private val musicFrames = pcm.length() / stride
+    // MediaPlayer expects a stable WAV size, even when the offsets change during playback.
+    private val length = maxOf(musicFrames + mixer.rate*2, mixer.endFrame.toLong()+mixer.rate/5)*stride
+    @Volatile var musicOffset = 0
+    @Volatile var soundOffset = 0
+    fun durationMs() = maxOf((musicFrames*1000/mixer.rate).toInt()+musicOffset,
+        (mixer.endFrame*1000L/mixer.rate).toInt()+soundOffset,1)
     private val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
         put("RIFF".toByteArray()); putInt((length+36).toInt()); put("WAVEfmt ".toByteArray()); putInt(16)
         putShort(1); putShort(channels.toShort()); putInt(mixer.rate); putInt(mixer.rate*stride)
@@ -37,11 +43,18 @@ internal class PreviewAudio private constructor(private val pcm: RandomAccessFil
             dst += n; pos += n
         }
         val gain = music
+        val musicDelay = (musicOffset*mixer.rate/1000.0).roundToInt()
+        val soundDelay = (soundOffset*mixer.rate/1000.0).roundToInt()
         while (dst < end) {
             val byte = pos-header.size; val skip = (byte%stride).toInt(); val first = (byte/stride).toInt()
             val n = minOf(block.size-skip,end-dst); val frames = (skip+n+stride-1)/stride
-            pcm.seek(byte-skip); pcm.readFully(block,0,frames*stride)
-            mixer.mix(first,frames,cues,answer,hit)
+            val start = first.toLong()-musicDelay
+            val from = maxOf(0L,start); val until = minOf(musicFrames,start+frames)
+            if (from != start || until != start+frames) block.fill(0,0,frames*stride)
+            if (until > from) {
+                pcm.seek(from*stride); pcm.readFully(block,((from-start)*stride).toInt(),((until-from)*stride).toInt())
+            }
+            mixer.mix(first-soundDelay,frames,cues,answer,hit)
             for (f in 0 until frames) for (c in 0 until channels) {
                 val i = f*channels+c
                 shorts.put(i,(shorts[i]*gain+cues[f]).roundToInt().coerceIn(-32768,32767).toShort())
