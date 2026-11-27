@@ -16,6 +16,15 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.SongCollection">
+        <provider
+            android:name=".ui.sharing.SongCardFileProvider"
+            android:authorities="${applicationId}.songcards"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/song_card_share_paths" />
+        </provider>
         <activity
             android:name=".MainActivity"
             android:exported="true"

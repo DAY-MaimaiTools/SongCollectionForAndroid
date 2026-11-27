@@ -1,6 +1,6 @@
 package com.day.songcollection.ui.screens
 
-import android.content.Intent
+import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -30,8 +30,12 @@ import com.day.songcollection.model.*
 import com.day.songcollection.theme.SongTheme
 import com.day.songcollection.ui.components.*
 import com.day.songcollection.ui.dialogs.AchievementCalculatorBottomSheet
+import com.day.songcollection.ui.dialogs.ChartPreviewBottomSheet
 import com.day.songcollection.ui.dialogs.MoreActionsBottomSheet
+import com.day.songcollection.ui.sharing.shareSongCard
 import com.day.songcollection.viewmodel.SongDetailViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
@@ -48,9 +52,12 @@ fun SongDetailScreen(
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
+    val coroutineScope = rememberCoroutineScope()
 
     var showMoreActionsSheet by remember { mutableStateOf(false) }
     var showAchievementCalculatorSheet by remember { mutableStateOf(false) }
+    var showChartPreviewSheet by remember { mutableStateOf(false) }
+    var isSharing by remember { mutableStateOf(false) }
 
     fun copyToClipboard(label: String, text: String) {
         if (text.isBlank()) return
@@ -72,22 +79,20 @@ fun SongDetailScreen(
     var selectedTag by remember { mutableStateOf<TagItem?>(null) }
 
     fun shareSong() {
-        val text = buildString {
-            append("【${song.title}】 - ${song.artist}\n")
-            append("难度: ${selectedDiff.fullName} ${currentChart?.level ?: ""}\n")
-            append("定数: ${currentChart?.officialConstant ?: ""}\n")
-            userScore?.let {
-                append("成绩: ${String.format(Locale.US, "%.4f%%", it.achievement)} (${it.rank.label})\n")
-                append("DX分: ${it.dxScore} / ${it.maxDxScore}\n")
+        if (isSharing) return
+        isSharing = true
+        coroutineScope.launch {
+            try {
+                shareSongCard(context, song, selectedChartType, selectedDiff, currentChart, userScore)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w("SongDetailScreen", "Could not share song card", error)
+                onMessage("无法分享曲目图片，请重试")
+            } finally {
+                isSharing = false
             }
         }
-        val sendIntent = Intent().apply {
-            action = Intent.ACTION_SEND
-            putExtra(Intent.EXTRA_TEXT, text)
-            type = "text/plain"
-        }
-        val shareIntent = Intent.createChooser(sendIntent, "分享曲目")
-        context.startActivity(shareIntent)
     }
 
     val diffCardBg = if (SongTheme.colors.isDark) {
@@ -729,6 +734,7 @@ fun SongDetailScreen(
                 collections = collections,
                 onDismiss = { showMoreActionsSheet = false },
                 onOpenCalculator = { showAchievementCalculatorSheet = true },
+                onOpenChartPreview = { showChartPreviewSheet = true },
                 onAddToCollection = { col ->
                     currentChart?.let { chart ->
                         viewModel.addScoreToCollection(col.name, song, chart)?.let(onMessage)
@@ -767,6 +773,10 @@ fun SongDetailScreen(
                 chart = currentChart,
                 onDismiss = { showAchievementCalculatorSheet = false }
             )
+        }
+
+        if (showChartPreviewSheet) {
+            ChartPreviewBottomSheet(song, selectedChartType, selectedDiff, onDismiss = { showChartPreviewSheet = false })
         }
     }
 }

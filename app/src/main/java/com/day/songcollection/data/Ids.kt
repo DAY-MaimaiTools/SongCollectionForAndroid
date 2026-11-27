@@ -23,6 +23,9 @@ fun coverAssetName(songId: String): String {
     return "$id.webp"
 }
 
+internal fun songCoverAssetPaths(songId: String): List<String> =
+    listOf("cover/${coverAssetName(songId)}", "cover/0.webp")
+
 fun scoreUniId(id: Int, type: String, levelIndex: Int): String = "${id}_${type}_${levelIndex}"
 
 fun parseScoreId(scoreId: String): ScoreIdParts? {

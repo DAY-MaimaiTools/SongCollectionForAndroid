@@ -31,6 +31,7 @@ fun MoreActionsBottomSheet(
     collections: List<CollectionSummary>,
     onDismiss: () -> Unit,
     onOpenCalculator: () -> Unit,
+    onOpenChartPreview: () -> Unit,
     onAddToCollection: (CollectionSummary) -> Unit,
     onCopyInfo: () -> Unit,
     onViewTags: () -> Unit,
@@ -126,11 +127,31 @@ fun MoreActionsBottomSheet(
                         }
                     )
                     MoreActionItem(
+                        icon = "▶️",
+                        iconBg = SongTheme.colors.primary.copy(alpha = 0.12f),
+                        title = "谱面预览",
+                        subtitle = "",
+                        onClick = {
+                            onDismiss()
+                            onOpenChartPreview()
+                        }
+                    )
+                    MoreActionItem(
                         icon = "📑",
                         iconBg = Color(0xFF2563EB).copy(alpha = 0.12f),
                         title = "添加到合集",
                         subtitle = "将当前谱面加入已有合集",
                         onClick = { pickingCollection = true }
+                    )
+                    MoreActionItem(
+                        icon = "🖼️",
+                        iconBg = SongTheme.colors.primary.copy(alpha = 0.12f),
+                        title = "分享图片",
+                        subtitle = "",
+                        onClick = {
+                            onDismiss()
+                            onShare()
+                        }
                     )
                 }
             }

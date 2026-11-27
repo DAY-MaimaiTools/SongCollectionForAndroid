@@ -146,7 +146,7 @@ fun SettingsScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "SongCollections for Android · v2.4.0 (Build 20260902)",
+                    text = "SongCollections for Android · v0.2.0",
                     fontSize = 10.sp,
                     color = SongTheme.colors.textSubtle
                 )

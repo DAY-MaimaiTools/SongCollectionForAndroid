@@ -71,7 +71,7 @@ fun SongCoverImage(
 ) {
     val context = LocalContext.current
     val imageBitmap = remember(songId) {
-        val paths = listOf("cover/${com.day.songcollection.data.coverAssetName(songId)}", "cover/0.webp")
+        val paths = com.day.songcollection.data.songCoverAssetPaths(songId)
         paths.firstNotNullOfOrNull { path ->
             assetBitmapCache[path] ?: try {
                 context.assets.open(path).use { stream ->
