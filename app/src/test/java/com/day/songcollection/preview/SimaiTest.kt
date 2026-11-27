@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SimaiTest {
+    @Test fun cueMixSurvivesBufferBoundariesAndRandomAccess() {
+        val mixer = CueMixer(listOf(SoundEvent(1,setOf(Cue.Hold),7),SoundEvent(2,setOf(Cue.Tap),2),
+            SoundEvent(3,setOf(Cue.Tap,Cue.Answer),3)),mapOf(Cue.Hold to shortArrayOf(2,4),
+            Cue.Tap to shortArrayOf(10,20), Cue.Answer to shortArrayOf(100)),1000)
+        val out = FloatArray(8); mixer.mix(0,8,out,.5f,1f)
+        assertArrayEquals(floatArrayOf(0f,2f,14f,82f,24f,2f,4f,0f),out,0f)
+        val chunk = FloatArray(3); mixer.mix(3,3,chunk,.5f,1f)
+        assertArrayEquals(out.copyOfRange(3,6),chunk,0f)
+    }
     @Test fun wifiTailSpansBothNeighboursForEveryRotation() {
         val geometry = SlideGeometry(emptyMap())
         for (start in 1..8) {

@@ -25,6 +25,8 @@ import com.day.songcollection.model.*
 import com.day.songcollection.preview.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,48 +70,55 @@ private fun Playback(assets: PreviewAssets, onError: (String) -> Unit) {
     val player = remember { MediaPlayer() }
     val context = LocalContext.current.applicationContext
     val options = remember { PreviewOptions(context.getSharedPreferences("chart_preview", 0)) }
-    var soundsReady by remember { mutableStateOf(false) }
-    val clock = remember { PreviewClock() }
-    val sounds = remember(assets) { PreviewSounds(context, assets.events, clock) { ok ->
-        soundsReady = ok
-        if (!ok) onError("无法加载谱面音效")
-    } }
-    DisposableEffect(sounds) { onDispose { sounds.release() } }
+    var source by remember { mutableStateOf<PreviewAudio?>(null) }
     var duration by remember { mutableIntStateOf(0) }; var position by remember { mutableIntStateOf(0) }
     var playing by remember { mutableStateOf(false) }; var drag by remember { mutableStateOf<Int?>(null) }
     var seeking by remember { mutableStateOf<Int?>(null) }; var speed by remember { mutableFloatStateOf(1f) }
-    fun transport(ms: Int, rate: Float) { clock.sync(ms,rate); sounds.transport(ms,rate) }
+    var stamp by remember { mutableStateOf<android.media.MediaTimestamp?>(null) }
+    fun playbackMs(): Int {
+        val s = stamp ?: return position
+        return ((s.anchorMediaTimeUs + (System.nanoTime()-s.anchorSystemNanoTime)/1000.0*s.mediaClockRate)/1000).toInt().coerceIn(0,duration)
+    }
+    LaunchedEffect(assets) {
+        var opened: PreviewAudio? = null
+        try {
+            withContext(Dispatchers.IO) { opened = PreviewAudio.open(context,assets) }
+            val audio = checkNotNull(opened)
+            audio.music = options.music; audio.answer = options.answer; audio.hit = options.hit
+            player.setDataSource(audio); source = audio; player.prepareAsync()
+        } catch (e: CancellationException) { opened?.close(); throw e }
+        catch (e: Exception) { opened?.close(); onError("无法准备预览音频：${e.localizedMessage}") }
+    }
     DisposableEffect(player) {
         player.setOnPreparedListener { duration = it.duration }
-        player.setOnSeekCompleteListener { position = it.currentPosition; transport(position, if (playing) speed else 0f); seeking = null }
-        player.setOnCompletionListener { playing = false; position = duration; transport(duration,0f) }
-        player.setOnErrorListener { _, _, _ -> assets.music.delete(); onError("无法播放缓存的音频"); true }
-        try { player.setDataSource(assets.music.absolutePath); player.prepareAsync() }
-        catch (e: Exception) { assets.music.delete(); onError("无法打开缓存的音频") }
-        onDispose { player.setOnErrorListener(null); player.setOnCompletionListener(null); player.setOnPreparedListener(null); player.setOnSeekCompleteListener(null); player.release() }
+        player.setOnSeekCompleteListener { position = it.currentPosition; stamp = if (playing) it.timestamp else null; seeking = null }
+        player.setOnCompletionListener { playing = false; position = duration; stamp = null }
+        player.setOnErrorListener { _, _, _ -> onError("无法播放预览音频"); true }
+        onDispose { player.setOnErrorListener(null); player.setOnCompletionListener(null); player.setOnPreparedListener(null); player.setOnSeekCompleteListener(null); player.release(); source?.close() }
     }
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE && playing) { player.pause(); position = player.currentPosition; transport(position,0f); playing = false }
+            if (event == Lifecycle.Event.ON_PAUSE && playing) { player.pause(); position = player.currentPosition; stamp = null; playing = false }
         }
         owner.lifecycle.addObserver(observer); onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(duration, options.music) { if (duration > 0) player.setVolume(options.music, options.music) }
-    LaunchedEffect(options.answer, options.hit) { sounds.volume(options.answer, options.hit) }
+    LaunchedEffect(source,options.music,options.answer,options.hit) {
+        source?.let { it.music = options.music; it.answer = options.answer; it.hit = options.hit }
+    }
     LaunchedEffect(playing) { while (playing) {
-        if (seeking == null) { position = player.currentPosition; clock.sync(position,speed) }
+        if (seeking == null) { stamp = player.timestamp; position = if (stamp == null) player.currentPosition else playbackMs() }
         delay(100)
     } }
-    if (duration <= 0 || !soundsReady) { CircularProgressIndicator(); return }
+    if (duration <= 0) { CircularProgressIndicator(); return }
     fun seek(target: Int) {
         val ms = target.coerceIn(0, duration)
-        transport(ms,0f); seeking = ms; player.seekTo(ms.toLong(), MediaPlayer.SEEK_CLOSEST)
+        stamp = null; seeking = ms; player.seekTo(ms.toLong(), MediaPlayer.SEEK_CLOSEST)
     }
     AndroidView(factory = { ChartStage(it, assets) }, modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).aspectRatio(1f).clipToBounds(), update = { stage ->
         stage.scrollSpeed = options.scroll; stage.settings = options.display
         stage.slideDelayStep = options.slideDelayStep
         val preview = drag ?: seeking
-        stage.clock = { preview ?: clock.now() }
+        stage.clock = { preview ?: playbackMs() }
         stage.running = playing && preview == null; stage.requestFrame()
     })
     Slider(value = (drag ?: seeking ?: position).toFloat().coerceIn(0f,duration.toFloat()), valueRange = 0f..duration.toFloat(),
@@ -118,17 +127,16 @@ private fun Playback(assets: PreviewAssets, onError: (String) -> Unit) {
         })
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = {
-            if (playing) { player.pause(); position = player.currentPosition; transport(position,0f) } else {
-                val start = if (position >= duration) 0 else player.currentPosition
+            if (playing) { player.pause(); position = player.currentPosition; stamp = null } else {
                 player.start(); player.playbackParams = player.playbackParams.setSpeed(speed)
-                if (seeking == null) transport(start,speed)
+                if (seeking == null) stamp = player.timestamp
             }
             playing = !playing
         }) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "暂停" else "播放") }
         Text("${clockText(drag ?: seeking ?: position)} / ${clockText(duration)}", modifier = Modifier.weight(1f))
         TextButton(onClick = {
             val speeds = listOf(.5f, .75f, 1f, 1.25f, 1.5f); speed = speeds[(speeds.indexOf(speed)+1)%speeds.size]
-            if (playing) { player.playbackParams = player.playbackParams.setSpeed(speed); if (seeking == null) transport(player.currentPosition,speed) }
+            if (playing) { player.playbackParams = player.playbackParams.setSpeed(speed); stamp = player.timestamp }
         }) { Text("${speed}×") }
     }
     var panel by remember { mutableStateOf<String?>(null) }
