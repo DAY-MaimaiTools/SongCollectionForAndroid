@@ -47,6 +47,7 @@ private const val F_TITLE = "title"
 private const val F_TITLE_EXACT = "title_exact"
 private const val F_TITLE_PREFIX = "title_prefix"
 private const val F_ALIASES = "aliases"
+private const val F_NUMERIC_ALIAS_EXACT = "numeric_alias_exact"
 private const val F_ALIASES_PREFIX = "aliases_prefix"
 private const val F_ARTIST = "artist"
 private const val F_NOTE_DESIGNERS = "note_designers"
@@ -179,18 +180,21 @@ class LuceneSongSearcher(
         val songs = loadSongs()
         val normalized = QueryNormalizer.normalize(query)
         if (normalized.isEmpty()) return songs.reversed()
+        if (options.limit <= 0) return emptyList()
         val byId = songs.associateBy { it.id }
-        if (normalized.all { it.isDigit() }) {
-            val raw = normalized.toIntOrNull() ?: return emptyList()
+        val isNumeric = normalized.all { it.isDigit() }
+        val rawId = if (isNumeric) normalized.toIntOrNull() else null
+        val idMatch = rawId?.let { raw ->
             val lxns = if (raw > 10000) raw % 10000 else raw
-            return listOfNotNull(byId[lxns] ?: byId[raw])
+            byId[lxns] ?: byId[raw]
         }
-        val searcher = this.searcher ?: return emptyList()
+        val searcher = this.searcher ?: return listOfNotNull(idMatch)
         var ids = queryIds(searcher, buildQuery(normalized, fuzzy = false), options.limit)
-        if (options.enableFuzzy && ids.size < 10 && normalized.length >= 3) {
+        if (!isNumeric && options.enableFuzzy && ids.size < 10 && normalized.length >= 3) {
             val fuzzyIds = queryIds(searcher, buildQuery(normalized, fuzzy = true), options.limit)
             ids = (ids + fuzzyIds).distinct()
         }
+        if (idMatch != null) ids = listOf(idMatch.id) + ids.filterNot { it == idMatch.id }
         return ids.mapNotNull { byId[it] }.take(options.limit)
     }
 
@@ -208,6 +212,7 @@ class LuceneSongSearcher(
         val tokens = normalized.split(" ").filter { it.isNotEmpty() }
         val builder = BooleanQuery.Builder()
         builder.add(BoostQuery(TermQuery(Term(F_TITLE_EXACT, normalized)), config.titleExactBoost), BooleanClause.Occur.SHOULD)
+        builder.add(BoostQuery(TermQuery(Term(F_NUMERIC_ALIAS_EXACT, normalized)), config.aliasesBoost), BooleanClause.Occur.SHOULD)
         builder.add(fieldDismax(normalized), BooleanClause.Occur.SHOULD)
         for (token in tokens) {
             builder.add(fieldDismax(token), BooleanClause.Occur.SHOULD)
@@ -290,6 +295,7 @@ class LuceneSongSearcher(
         for (alias in song.aliases) {
             val n = QueryNormalizer.normalize(alias)
             if (n.isEmpty()) continue
+            if (n.all { it.isDigit() }) doc.add(StringField(F_NUMERIC_ALIAS_EXACT, n, Field.Store.NO))
             doc.add(TextField(F_ALIASES, n, Field.Store.NO))
             doc.add(TextField(F_ALIASES_PREFIX, n, Field.Store.NO))
             val c = QueryNormalizer.compact(n)
