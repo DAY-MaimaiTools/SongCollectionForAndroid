@@ -41,7 +41,7 @@ internal class ChartStage(context: Context, private val assets: PreviewAssets) :
         val target = surface ?: return
         if (!running || settings.fps == 0 || frameTimeNanos + 500_000 >= due) {
             val c = target.lockHardwareCanvas()
-            try { drawStage(c) } finally { target.unlockCanvasAndPost(c) }
+            try { drawStage(c, clock(frameTimeNanos)) } finally { target.unlockCanvasAndPost(c) }
             val interval = if (settings.fps > 0) 1_000_000_000L/settings.fps else 0L
             due = if (due in (frameTimeNanos-interval)..(frameTimeNanos+500_000)) due+interval else frameTimeNanos+interval
         }
@@ -49,7 +49,7 @@ internal class ChartStage(context: Context, private val assets: PreviewAssets) :
     }
     var scrollSpeed = 6f
     var slideDelayStep = 0
-    var clock: () -> Int = { 0 }
+    var clock: (Long) -> Double = { 0.0 }
     var running = false
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val path = Path()
@@ -80,9 +80,9 @@ internal class ChartStage(context: Context, private val assets: PreviewAssets) :
         paint.color = color; paint.style = if (width > 0) Paint.Style.STROKE else Paint.Style.FILL; paint.strokeWidth = width
     }
     private val sensorRect = RectF(-1.13f,-1.11f,1.13f,1.15f)
-    internal fun drawStage(c: Canvas) {
+    private fun drawStage(c: Canvas, t: Double) {
         c.drawColor(Color.BLACK)
-        val t = clock().toDouble(); val radius = min(c.width, c.height) * .437f
+        val radius = min(c.width, c.height) * .437f
         c.save(); c.translate(c.width / 2f, c.height / 2f)
         c.scale(if (settings.mirror and 1 != 0) -radius else radius, if (settings.mirror and 2 != 0) -radius else radius)
         if (settings.judgment == 3) { ink(Color.WHITE); paint.isFilterBitmap = true; c.drawBitmap(assets.sensor, null, sensorRect, paint) }

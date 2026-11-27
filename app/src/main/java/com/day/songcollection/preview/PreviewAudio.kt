@@ -1,26 +1,30 @@
 package com.day.songcollection.preview
 
 import android.content.Context
-import android.media.*
+import android.media.MediaDataSource
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.roundToInt
 
 /** Seekable PCM WAV. The player decodes one timeline, so BGM and cues share its output latency. */
-internal class PreviewAudio private constructor(private val pcm: RandomAccessFile, private val channels: Int,
+internal class PreviewAudio private constructor(private val pcm: PreviewPcm,
     private val mixer: CueMixer) : MediaDataSource() {
-    private val stride = channels * 2
-    private val musicFrames = pcm.length() / stride
+    private val channels = pcm.channels
+    private val stride = pcm.stride
+    val decoded get() = pcm.decoded
     // MediaPlayer expects a stable WAV size, even when the offsets change during playback.
-    private val length = maxOf(musicFrames + mixer.rate*2, mixer.endFrame.toLong()+mixer.rate/5)*stride
+    private val length = maxOf(pcm.frames + mixer.rate*2, mixer.endFrame.toLong()+mixer.rate/5)*stride
     @Volatile var musicOffset = 0
     @Volatile var soundOffset = 0
-    fun durationMs() = maxOf((musicFrames*1000/mixer.rate).toInt()+musicOffset,
-        (mixer.endFrame*1000L/mixer.rate).toInt()+soundOffset,1)
+    fun durationMs() = maxOf((pcm.frames*1000/mixer.rate).toInt()+musicOffset,
+        (mixer.endFrame*1000L/mixer.rate).toInt()+soundOffset,1).coerceAtMost((length/stride*1000/mixer.rate).toInt())
     private val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
         put("RIFF".toByteArray()); putInt((length+36).toInt()); put("WAVEfmt ".toByteArray()); putInt(16)
         putShort(1); putShort(channels.toShort()); putInt(mixer.rate); putInt(mixer.rate*stride)
@@ -33,7 +37,7 @@ internal class PreviewAudio private constructor(private val pcm: RandomAccessFil
     @Volatile var answer = .6f
     @Volatile var hit = 1f
     override fun getSize() = length + header.size
-    @Synchronized override fun close() = pcm.close()
+    override fun close() = pcm.close()
     @Synchronized override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
         if (size == 0) return 0
         if (position !in 0 until getSize()) return -1
@@ -49,11 +53,10 @@ internal class PreviewAudio private constructor(private val pcm: RandomAccessFil
             val byte = pos-header.size; val skip = (byte%stride).toInt(); val first = (byte/stride).toInt()
             val n = minOf(block.size-skip,end-dst); val frames = (skip+n+stride-1)/stride
             val start = first.toLong()-musicDelay
-            val from = maxOf(0L,start); val until = minOf(musicFrames,start+frames)
-            if (from != start || until != start+frames) block.fill(0,0,frames*stride)
-            if (until > from) {
-                pcm.seek(from*stride); pcm.readFully(block,((from-start)*stride).toInt(),((until-from)*stride).toInt())
-            }
+            val lead = (-start).coerceIn(0, frames.toLong()).toInt()
+            if (lead > 0) block.fill(0, 0, lead * stride)
+            val read = if (lead == frames) 0 else pcm.read(start + lead, frames - lead, block, lead * stride)
+            if (lead + read < frames) block.fill(0, (lead + read) * stride, frames * stride)
             mixer.mix(first-soundDelay,frames,cues,answer,hit)
             for (f in 0 until frames) for (c in 0 until channels) {
                 val i = f*channels+c
@@ -65,79 +68,27 @@ internal class PreviewAudio private constructor(private val pcm: RandomAccessFil
     }
 
     companion object {
-        suspend fun open(context: Context, assets: PreviewAssets): PreviewAudio {
-            // Cache only unmixed music: difficulties and volume settings share it.
-            var handle: RandomAccessFile? = null
-            try {
-                val (rate, channels) = PreviewCache.withDirectory(context.cacheDir) { dir ->
-                    val music = assets.music
-                    val prefix = "pcm1-${music.nameWithoutExtension}-${music.length()}-${music.lastModified()}-"
-                    val cached = dir.listFiles().orEmpty().filter { it.extension == "pcm" && it.name.startsWith("pcm1-") }
-                    for (file in cached) {
-                        if (!file.name.startsWith(prefix)) continue
-                        val fields = file.nameWithoutExtension.removePrefix(prefix).split('-')
-                        val hz = fields.getOrNull(0)?.toIntOrNull() ?: continue
-                        val ch = fields.getOrNull(1)?.toIntOrNull() ?: continue
-                        if (hz > 0 && ch in 1..2 && file.length() > 0 && file.length() == fields.getOrNull(2)?.toLongOrNull()) {
-                            handle = RandomAccessFile(file, "r")
-                            return@withDirectory hz to ch
-                        }
-                    }
-                    val temp = File(dir, "music-pcm.part")
-                    try {
-                        val format = RandomAccessFile(temp, "rw").use { it.setLength(0); decode(music, it) }
-                        val hz = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-                        val ch = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                        require(hz > 0 && ch in 1..2 && temp.length() > 0 && temp.length() % (2 * ch) == 0L)
-                        val dest = File(dir, "$prefix$hz-$ch-${temp.length()}.pcm")
-                        check(temp.renameTo(dest)) { "无法保存解码音频" }
-                        cached.filter { it != dest }.forEach { it.delete() }
-                        handle = RandomAccessFile(dest, "r")
-                        hz to ch
-                    } finally { temp.delete() }
-                }
-                val samples = Cue.entries.associateWith { cue ->
-                    currentCoroutineContext().ensureActive()
-                    context.resources.openRawResource(cue.resource).use { wav(it.readBytes(),rate) }
-                }
-                return PreviewAudio(checkNotNull(handle),channels,CueMixer(assets.events,samples,rate))
-            } catch (e: Throwable) { handle?.close(); throw e }
-        }
-        private suspend fun decode(file: File, pcm: RandomAccessFile): MediaFormat {
-            val ex = MediaExtractor()
-            try {
-                ex.setDataSource(file.absolutePath)
-                val index = (0 until ex.trackCount).first { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
-                ex.selectTrack(index); val src = ex.getTrackFormat(index)
-                val codec = MediaCodec.createDecoderByType(src.getString(MediaFormat.KEY_MIME)!!)
-                try {
-                    src.setInteger(MediaFormat.KEY_PCM_ENCODING,AudioFormat.ENCODING_PCM_16BIT)
-                    codec.configure(src,null,null,0); codec.start()
-                    val info = MediaCodec.BufferInfo(); var inputDone = false
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        if (!inputDone) {
-                            val i = codec.dequeueInputBuffer(0)
-                            if (i >= 0) {
-                                val n = ex.readSampleData(codec.getInputBuffer(i)!!,0); inputDone = n < 0
-                                codec.queueInputBuffer(i,0,maxOf(n,0),if (inputDone) 0 else ex.sampleTime,if (inputDone) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
-                                if (!inputDone) ex.advance()
+        private val sampleLock = Mutex()
+        private var sampleRate = 0
+        private var samples = emptyMap<Cue, ShortArray>()
+
+        suspend fun useAudio(context: Context, music: File, events: List<SoundEvent>, use: suspend (PreviewAudio) -> Unit) =
+            PreviewPcm.useMusic(context.cacheDir, music) { pcm ->
+                val mixer = withContext(Dispatchers.Default) {
+                    val bank = sampleLock.withLock {
+                        if (sampleRate != pcm.rate) {
+                            samples = Cue.entries.associateWith { cue ->
+                                currentCoroutineContext().ensureActive()
+                                context.resources.openRawResource(cue.resource).use { wav(it.readBytes(), pcm.rate) }
                             }
+                            sampleRate = pcm.rate
                         }
-                        val i = codec.dequeueOutputBuffer(info,if (inputDone) 10000 else 1000)
-                        if (i >= 0) {
-                            if (info.size > 0) {
-                                val buf = codec.getOutputBuffer(i)!!; buf.position(info.offset); buf.limit(info.offset+info.size)
-                                while (buf.hasRemaining()) pcm.channel.write(buf)
-                            }
-                            codec.releaseOutputBuffer(i,false)
-                            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
-                        }
+                        samples
                     }
-                    return codec.outputFormat.also { require(it.getInteger(MediaFormat.KEY_PCM_ENCODING,AudioFormat.ENCODING_PCM_16BIT) == AudioFormat.ENCODING_PCM_16BIT) }
-                } finally { codec.release() }
-            } finally { ex.release() }
-        }
+                    CueMixer(events, bank, pcm.rate)
+                }
+                use(PreviewAudio(pcm, mixer))
+            }
         internal fun wav(bytes: ByteArray, rate: Int): ShortArray {
             val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN); var p = 12; var sampleRate = 0
             while (p+8 <= bytes.size) {
@@ -148,6 +99,9 @@ internal class PreviewAudio private constructor(private val pcm: RandomAccessFil
                         var base = p+8; val end = base+len
                         while (base+2 < end && b.getShort(base).toInt() == 0) base += 2
                         val count = (end-base)/2
+                        if (sampleRate == rate) return ShortArray(count).also { out ->
+                            b.position(base); b.asShortBuffer().get(out)
+                        }
                         return ShortArray((count.toLong()*rate/sampleRate).toInt().coerceAtLeast(1)) { i ->
                             val at = i.toLong()*sampleRate; val j = (at/rate).toInt(); val frac = (at%rate).toFloat()/rate
                             val a = b.getShort(base+2*j); val z = b.getShort(base+2*minOf(j+1,count-1)); (a+(z-a)*frac).roundToInt().toShort()

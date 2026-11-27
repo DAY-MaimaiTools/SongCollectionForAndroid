@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SimaiTest {
+    @Test fun frameTimeRemainsContinuousAcrossCoarsePlayerSamples() {
+        val clock = PreviewClock()
+        clock.reset(0, 0, 1f)
+        clock.sync(92, 100_000_000, 1f)
+        assertEquals(100.0, clock.at(100_000_000), .001)
+        for (i in 1..12) {
+            val now = 100_000_000L + i * 8_333_333L
+            assertTrue(clock.at(now) - clock.at(now - 8_333_333L) in 7.0..9.0)
+        }
+        clock.reset(40, 200_000_000)
+        assertEquals(40.0, clock.at(500_000_000), .001)
+        clock.reset(40, 500_000_000, 1.5f)
+        assertEquals(190.0, clock.at(600_000_000), .001)
+    }
     @Test fun previewApproachMatchesWebSpeedAndChartMultipliers() {
         assertEquals(625.0, approachMs(6f, 1.0), .001)
         assertEquals(1250.0, approachMs(3f, 0.0), .001)
