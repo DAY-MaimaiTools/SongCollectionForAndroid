@@ -7,6 +7,8 @@ import com.day.songcollection.SongCollectionApp
 import com.day.songcollection.data.DataSourceRegistry
 import com.day.songcollection.data.model.ScoreSource
 import com.day.songcollection.model.DataSourceItem
+import com.day.songcollection.preview.PreviewCache
+import com.day.songcollection.preview.PreviewCacheUsage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -15,7 +17,10 @@ import kotlinx.coroutines.withContext
 data class SettingsUiState(
     val dataSources: List<DataSourceItem> = emptyList(),
     val scoreProviders: List<DataSourceItem> = emptyList(),
-    val authDialogSource: String? = null
+    val authDialogSource: String? = null,
+    val syncingCatalog: Boolean = false,
+    val previewCacheUsage: PreviewCacheUsage? = null,
+    val clearingPreviewCache: Boolean = false
 )
 
 class SettingsViewModel(
@@ -53,6 +58,29 @@ class SettingsViewModel(
         _uiState.update { it.copy(authDialogSource = sourceId) }
     }
 
+    suspend fun refreshPreviewCache() {
+        val app = app() ?: return
+        if (_uiState.value.clearingPreviewCache) return
+        val usage = PreviewCache.usage(app.cacheDir)
+        _uiState.update { if (it.clearingPreviewCache) it else it.copy(previewCacheUsage = usage) }
+    }
+
+    fun clearPreviewCache(onMessage: (String) -> Unit) {
+        val app = app() ?: return
+        if (_uiState.value.clearingPreviewCache) return
+        _uiState.update { it.copy(clearingPreviewCache = true) }
+        viewModelScope.launch {
+            try {
+                val success = PreviewCache.clear(app.cacheDir)
+                val usage = PreviewCache.usage(app.cacheDir)
+                _uiState.update { it.copy(previewCacheUsage = usage) }
+                onMessage(if (success) "已清理谱面预览缓存" else "未能完全清理谱面预览缓存，请重试")
+            } finally {
+                _uiState.update { it.copy(clearingPreviewCache = false) }
+            }
+        }
+    }
+
     fun credentialOf(sourceId: String): String {
         val creds = app()?.prefs?.credentials ?: return ""
         return when (sourceId) {
@@ -67,15 +95,27 @@ class SettingsViewModel(
             val app = app() ?: return@launch
             when (item.id) {
                 "usagi_meta" -> {
-                    onMessage("正在检查曲目更新...")
-                    val result = app.updateCatalog()
-                    onMessage(
-                        result.fold(
-                            onSuccess = { if (it) "曲目数据已更新" else "曲目数据已是最新" },
-                            onFailure = { "更新失败：${it.message}" }
+                    if (_uiState.value.syncingCatalog) return@launch
+                    _uiState.update { it.copy(syncingCatalog = true) }
+                    try {
+                        val result = app.updateCatalog()
+                        onMessage(
+                            result.fold(
+                                onSuccess = { update ->
+                                    when {
+                                        !update.changed -> "曲目数据已是最新，共 ${update.count} 首"
+                                        update.countDelta > 0 -> "曲目数据已更新，净增 ${update.countDelta} 首，共 ${update.count} 首"
+                                        update.countDelta < 0 -> "曲目数据已更新，净减 ${-update.countDelta} 首，共 ${update.count} 首"
+                                        else -> "曲目数据已更新，共 ${update.count} 首"
+                                    }
+                                },
+                                onFailure = { "更新失败：${it.message}" }
+                            )
                         )
-                    )
-                    refreshSources()
+                        refreshSources()
+                    } finally {
+                        _uiState.update { it.copy(syncingCatalog = false) }
+                    }
                 }
                 "usagi_fit" -> {
                     onMessage("正在同步拟合定数...")

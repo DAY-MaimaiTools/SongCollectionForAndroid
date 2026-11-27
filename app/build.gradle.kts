@@ -14,6 +14,9 @@ val localApiProperties = Properties().apply {
 }
 fun apiProperty(name: String, default: String = ""): String =
     System.getenv(name)?.takeIf { it.isNotBlank() } ?: localApiProperties.getProperty(name, default)
+val usagiDevToken = localApiProperties.getProperty("USAGI_DEV_TOKEN")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("USAGI_DEV_TOKEN")?.takeIf { it.isNotBlank() }
+    ?: ""
 fun buildConfigString(value: String): String =
     "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "\\r").replace("\n", "\\n") + "\""
 
@@ -68,16 +71,20 @@ android {
         applicationId = "com.day.songcollection"
         minSdk = 30
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.2.0"
+        versionCode = 8
+        versionName = "0.2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "LXNS_OAUTH_CLIENT_ID", "\"08e4d67d-55ca-446e-b510-21e629e2a0be\"")
         buildConfigField(
             "String", "USAGI_API_BASE_URL",
-            buildConfigString(apiProperty("USAGI_API_BASE_URL", "https://api.turou.fun/otoge"))
+            buildConfigString(apiProperty("USAGI_API_BASE_URL", "https://api.turou.fun/leporidae"))
         )
-        buildConfigField("String", "USAGI_DEV_TOKEN", buildConfigString(apiProperty("USAGI_DEV_TOKEN")))
+        buildConfigField("String", "USAGI_DEV_TOKEN", buildConfigString(usagiDevToken))
+        buildConfigField(
+            "String", "MAIMAI_PREVIEW_ASSET_BASE_URL",
+            buildConfigString(apiProperty("MAIMAI_PREVIEW_ASSET_BASE_URL", "https://assets2.lxns.net/maimai"))
+        )
         buildConfigField("String", "LXNS_OAUTH_REDIRECT_URI", "\"urn:ietf:wg:oauth:2.0:oob\"")
     }
 

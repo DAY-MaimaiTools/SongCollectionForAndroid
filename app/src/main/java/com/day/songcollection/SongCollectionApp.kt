@@ -8,6 +8,7 @@ import com.day.songcollection.data.LocalJsonStore
 import com.day.songcollection.data.LxnsOAuthService
 import com.day.songcollection.data.ScoreRepository
 import com.day.songcollection.data.SongCatalogStore
+import com.day.songcollection.data.SongCatalogUpdate
 import com.day.songcollection.data.SongRepository
 import com.day.songcollection.search.LuceneSongSearcher
 import kotlinx.coroutines.Dispatchers
@@ -72,9 +73,9 @@ class SongCollectionApp : Application() {
         }
     }
 
-    suspend fun updateCatalog(): Result<Boolean> {
+    suspend fun updateCatalog(): Result<SongCatalogUpdate> {
         val updated = songRepository.updateSongFromApi()
-        if (updated.getOrDefault(false)) {
+        if (updated.getOrNull()?.changed == true) {
             searcher.rebuild(songRepository.getAllSongs())
             catalogStore.rebuildCatalogUi()
         }

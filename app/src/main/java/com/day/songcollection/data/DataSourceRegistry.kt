@@ -52,7 +52,7 @@ object DataSourceRegistry {
         songRepository: SongRepository?,
         chartStatsRepository: ChartStatsRepository?
     ): List<DataSourceItem> {
-        val version = songRepository?.version
+        val catalog = songRepository?.catalogInfo
         val hasFit = chartStatsRepository?.hasData == true
         return listOf(
             DataSourceItem(
@@ -61,7 +61,11 @@ object DataSourceRegistry {
                 name = "歌曲数据源",
                 status = SourceStatus.UP_TO_DATE,
                 description = "歌曲基础信息，从Usagi获取",
-                updateTime = "🕒 本地曲库版本 ${version ?: "-"}",
+                updateTime = if (catalog != null) {
+                    "🕒 更新时间：${catalog.updateTime} · ${catalog.count} 首"
+                } else {
+                    "🕒 曲库尚未加载"
+                },
                 actionText = "检查更新"
             ),
             DataSourceItem(

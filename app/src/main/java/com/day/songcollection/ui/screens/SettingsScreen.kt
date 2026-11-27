@@ -1,5 +1,6 @@
 package com.day.songcollection.ui.screens
 
+import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,15 +10,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.day.songcollection.model.DataSourceItem
 import com.day.songcollection.model.SourceStatus
+import com.day.songcollection.preview.PreviewCacheUsage
 import com.day.songcollection.theme.SongTheme
 import com.day.songcollection.ui.components.SettingsTopAppBar
 import com.day.songcollection.ui.dialogs.DataSourceAuthDialog
@@ -35,6 +39,9 @@ fun SettingsScreen(
     val dataSources = uiState.dataSources
     val scoreProviders = uiState.scoreProviders
     val authDialogSource = uiState.authDialogSource
+    var confirmClearPreviewCache by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(viewModel) { viewModel.refreshPreviewCache() }
 
     Column(
         modifier = modifier
@@ -113,9 +120,12 @@ fun SettingsScreen(
                 )
 
                 dataSources.forEach { item ->
+                    val syncing = item.id == "usagi_meta" && uiState.syncingCatalog
                     DataSourceCard(
                         item = item,
-                        onAction = { viewModel.syncDataSource(item, onMessage) }
+                        onAction = { viewModel.syncDataSource(item, onMessage) },
+                        actionEnabled = !syncing,
+                        actionLabel = if (syncing) "检查中…" else item.actionText
                     )
                 }
             }
@@ -138,6 +148,12 @@ fun SettingsScreen(
                 }
             }
 
+            PreviewCacheSettings(
+                usage = uiState.previewCacheUsage,
+                clearing = uiState.clearingPreviewCache,
+                onClear = { confirmClearPreviewCache = true }
+            )
+
             // App Info Footer
             Box(
                 modifier = Modifier
@@ -154,6 +170,23 @@ fun SettingsScreen(
         }
     }
 
+    if (confirmClearPreviewCache) {
+        AlertDialog(
+            onDismissRequest = { confirmClearPreviewCache = false },
+            title = { Text("清理谱面预览缓存？") },
+            text = { Text("仅删除已下载的谱面和音频，不会清除预览设置。下次预览时会重新下载。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearPreviewCache = false
+                    viewModel.clearPreviewCache(onMessage)
+                }) { Text("清理", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearPreviewCache = false }) { Text("取消") }
+            }
+        )
+    }
+
     authDialogSource?.let { sourceId ->
         DataSourceAuthDialog(
             sourceId = sourceId,
@@ -165,10 +198,47 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun PreviewCacheSettings(usage: PreviewCacheUsage?, clearing: Boolean, onClear: () -> Unit) {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("谱面预览资源", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SongTheme.colors.textMuted)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(SongTheme.colors.bgCard)
+                .border(1.dp, SongTheme.colors.border, RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(vertical = 10.dp)) {
+                Text("已下载的谱面和音频", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SongTheme.colors.textMain)
+                Text(
+                    text = when {
+                        clearing -> "正在清理…"
+                        usage == null -> "正在统计…"
+                        usage.fileCount == 0 -> "暂无缓存"
+                        else -> "${usage.fileCount} 个文件 · ${Formatter.formatFileSize(context, usage.bytes)}"
+                    },
+                    fontSize = 10.5.sp,
+                    color = SongTheme.colors.textMuted
+                )
+            }
+            TextButton(onClick = onClear, enabled = !clearing && (usage?.fileCount ?: 0) > 0) {
+                Text("清理缓存", fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+@Composable
 private fun DataSourceCard(
     item: DataSourceItem,
     onAction: () -> Unit,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    actionEnabled: Boolean = true,
+    actionLabel: String = item.actionText
 ) {
     Row(
         modifier = Modifier
@@ -233,15 +303,15 @@ private fun DataSourceCard(
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
                 .background(SongTheme.colors.primary.copy(alpha = 0.1f))
-                .clickable(onClick = onAction)
+                .clickable(enabled = actionEnabled, onClick = onAction)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = item.actionText,
+                text = actionLabel,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = SongTheme.colors.primary
+                color = if (actionEnabled) SongTheme.colors.primary else SongTheme.colors.textMuted
             )
         }
     }

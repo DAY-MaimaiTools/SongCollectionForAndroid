@@ -8,6 +8,8 @@ import com.day.songcollection.data.model.SongDataFile
 import com.day.songcollection.data.model.SongDifficulties
 import com.day.songcollection.data.model.SongDifficulty
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -16,6 +18,10 @@ import java.util.Locale
 
 private const val SONGS_FILE = "songs.json"
 private const val UPDATE_INTERVAL_MS = 1000L * 3600 * 24 * 7
+
+data class SongCatalogInfo(val updateTime: String, val count: Int)
+
+data class SongCatalogUpdate(val changed: Boolean, val count: Int, val countDelta: Int = 0)
 
 fun interface SongApi {
     fun fetchSongs(): Result<JSONObject>
@@ -30,7 +36,6 @@ class HttpSongApi(
         return client.getArray("maimai/songs", mapOf("page_size" to "2000")).mapCatching { songs ->
             check(songs.length() > 0) { "invalid song payload: empty catalog" }
             JSONObject()
-                .put("version", CURRENT_SONG_VERSION)
                 .put("list", UsagiSongProcessor.process(songs))
         }
     }
@@ -45,8 +50,10 @@ class SongRepository(
 ) {
     @Volatile
     private var data: SongDataFile = SongDataFile(emptyMap(), DEFAULT_SONG_UPDATE_TIME, CURRENT_SONG_VERSION)
+    private val updateMutex = Mutex()
 
     val version: Int get() = data.version
+    val catalogInfo: SongCatalogInfo get() = data.let { SongCatalogInfo(it.updateTime, it.list.size) }
 
     fun ensureLoaded() {
         val parsed = store.readObjectOrNull(SONGS_FILE)
@@ -106,29 +113,26 @@ class SongRepository(
         return now() - prefs.lastSongUpdate >= UPDATE_INTERVAL_MS
     }
 
-    suspend fun updateSongFromApi(): Result<Boolean> {
-        return withContext(Dispatchers.IO) {
+    suspend fun updateSongFromApi(): Result<SongCatalogUpdate> = withContext(Dispatchers.IO) {
+        updateMutex.withLock {
             try {
-                val payload = api.fetchSongs().getOrElse { return@withContext Result.failure(it) }
-                val remoteVersion = payload.optInt("version", -1)
-                if (remoteVersion < 0 || payload.optJSONObject("list") == null) {
-                    return@withContext Result.failure(IllegalStateException("invalid song payload"))
-                }
+                val payload = api.fetchSongs().getOrThrow()
+                val previous = data
+                val checkedAt = now()
                 val wrapped = JSONObject()
                     .put("list", payload.getJSONObject("list"))
-                    .put("update_time", formatDate(Date(now())))
-                    .put("version", remoteVersion)
+                    .put("update_time", formatDate(Date(checkedAt)))
+                    .put("version", CURRENT_SONG_VERSION)
                 val updated = parseFile(wrapped)
                 check(updated.list.isNotEmpty()) { "invalid song payload: empty catalog" }
-                // Usagi does not supply the relay's NEW_SONG_VERSION. Compare actual catalog data.
-                if (remoteVersion == data.version && updated.list == data.list) {
-                    prefs.setLastSongUpdate(now())
-                    return@withContext Result.success(false)
+                val changed = updated.list != previous.list
+                if (changed || previous.version != CURRENT_SONG_VERSION) {
+                    if (!changed) wrapped.put("update_time", previous.updateTime)
+                    store.write(SONGS_FILE, wrapped.toString())
+                    data = if (changed) updated else previous.copy(version = CURRENT_SONG_VERSION)
                 }
-                store.write(SONGS_FILE, wrapped.toString())
-                data = updated
-                prefs.setLastSongUpdate(now())
-                Result.success(true)
+                prefs.setLastSongUpdate(checkedAt)
+                Result.success(SongCatalogUpdate(changed, updated.list.size, updated.list.size - previous.list.size))
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 Result.failure(e)
