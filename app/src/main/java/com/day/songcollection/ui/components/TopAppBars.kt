@@ -23,8 +23,8 @@ fun CollectionTopAppBar(
     currentCollection: CollectionSummary,
     onCollectionClick: () -> Unit,
     onStatsClick: () -> Unit,
-    onAddCollectionClick: () -> Unit = onCollectionClick,
     onImportClick: () -> Unit = {},
+    onUpdateClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -35,13 +35,14 @@ fun CollectionTopAppBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
-            modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp),
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             // Collection selector pill
             Row(
                 modifier = Modifier
+                    .weight(1f)
                     .clip(RoundedCornerShape(20.dp))
                     .background(SongTheme.colors.bgCard)
                     .border(1.dp, SongTheme.colors.border, RoundedCornerShape(20.dp))
@@ -50,9 +51,9 @@ fun CollectionTopAppBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(text = currentCollection.icon, fontSize = 14.sp)
                 Text(
                     text = "${currentCollection.name} (${currentCollection.songCount})",
+                    modifier = Modifier.weight(1f),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = SongTheme.colors.textMain,
@@ -66,23 +67,6 @@ fun CollectionTopAppBar(
                 )
             }
 
-            // Quick Add Collection button
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(SongTheme.colors.bgCard)
-                    .border(1.dp, SongTheme.colors.border, RoundedCornerShape(15.dp))
-                    .clickable(onClick = onAddCollectionClick),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "＋",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SongTheme.colors.textMain
-                )
-            }
         }
 
         // Right Actions: Import & Stats Buttons
@@ -90,6 +74,18 @@ fun CollectionTopAppBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            Text(
+                text = "更新",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = SongTheme.colors.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(SongTheme.colors.primary.copy(alpha = 0.1f))
+                    .border(1.dp, SongTheme.colors.primary.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
+                    .clickable(onClick = onUpdateClick)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            )
             // Import Button
             Row(
                 modifier = Modifier
@@ -101,7 +97,6 @@ fun CollectionTopAppBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(text = "📥", fontSize = 12.sp)
                 Text(
                     text = "导入",
                     fontSize = 12.sp,
@@ -121,7 +116,6 @@ fun CollectionTopAppBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(text = "📊", fontSize = 12.sp)
                 Text(
                     text = "统计",
                     fontSize = 12.sp,

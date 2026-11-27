@@ -4,9 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -25,21 +22,15 @@ import androidx.compose.ui.window.Dialog
 import com.day.songcollection.model.CollectionSummary
 import com.day.songcollection.theme.SongTheme
 
-private val AVAILABLE_ICONS = listOf(
-    "🎯", "🔥", "📑", "⭐", "🎵", "🏆",
-    "💎", "⚡", "👑", "🌊", "🌸", "🎮",
-    "💖", "🚀", "🌟", "🎪", "🎲", "🐱",
-    "🎧", "🍀", "🌈", "🎹", "☕", "🫧"
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CollectionSelectorDialog(
     collections: List<CollectionSummary>,
     selectedCollection: CollectionSummary,
     onSelect: (CollectionSummary) -> Unit,
-    onCreateCollection: (name: String, icon: String) -> Unit,
-    onUpdateCollection: (id: String, name: String, icon: String) -> Unit,
+    onCreateCollection: (name: String) -> Unit,
+    onUpdateCollection: (id: String, name: String) -> Unit,
+    onRefreshCollection: (id: String) -> Unit,
     onDeleteCollection: (id: String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -107,7 +98,6 @@ fun CollectionSelectorDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(text = "＋", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         Text(
                             text = "新建合集",
                             fontSize = 12.sp,
@@ -141,9 +131,8 @@ fun CollectionSelectorDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(text = "🏷️", fontSize = 13.sp)
                     Text(
-                        text = "系统自带",
+                        text = "系统内置",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = SongTheme.colors.textMain
@@ -176,6 +165,7 @@ fun CollectionSelectorDialog(
                             collection = col,
                             isSelected = isSelected,
                             onSelect = { onSelect(col) },
+                            onRefresh = { onRefreshCollection(col.id) },
                             onEdit = null,
                             onDelete = null
                         )
@@ -197,7 +187,6 @@ fun CollectionSelectorDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(text = "👤", fontSize = 13.sp)
                         Text(
                             text = "用户自定义",
                             fontSize = 13.sp,
@@ -234,14 +223,13 @@ fun CollectionSelectorDialog(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(text = "📁", fontSize = 24.sp)
                             Text(
                                 text = "暂无自定义合集",
                                 fontSize = 13.sp,
                                 color = SongTheme.colors.textMuted
                             )
                             Text(
-                                text = "点击右上角「+ 新建合集」",
+                                text = "点击右上角「新建合集」",
                                 fontSize = 11.sp,
                                 color = SongTheme.colors.textSubtle
                             )
@@ -261,6 +249,7 @@ fun CollectionSelectorDialog(
                                 collection = col,
                                 isSelected = isSelected,
                                 onSelect = { onSelect(col) },
+                                onRefresh = { onRefreshCollection(col.id) },
                                 onEdit = { editingTarget = col },
                                 onDelete = { deletingTarget = col }
                             )
@@ -279,10 +268,9 @@ fun CollectionSelectorDialog(
         CollectionFormDialog(
             dialogTitle = "新建自定义合集",
             initialName = "",
-            initialIcon = "🎯",
             confirmButtonText = "创建",
-            onConfirm = { name, icon ->
-                onCreateCollection(name, icon)
+            onConfirm = { name ->
+                onCreateCollection(name)
                 showCreateDialog = false
             },
             onDismiss = { showCreateDialog = false }
@@ -294,10 +282,9 @@ fun CollectionSelectorDialog(
         CollectionFormDialog(
             dialogTitle = "编辑合集信息",
             initialName = target.name,
-            initialIcon = target.icon,
             confirmButtonText = "保存修改",
-            onConfirm = { name, icon ->
-                onUpdateCollection(target.id, name, icon)
+            onConfirm = { name ->
+                onUpdateCollection(target.id, name)
                 editingTarget = null
             },
             onDismiss = { editingTarget = null }
@@ -354,6 +341,7 @@ private fun CollectionItemRow(
     collection: CollectionSummary,
     isSelected: Boolean,
     onSelect: () -> Unit,
+    onRefresh: () -> Unit,
     onEdit: (() -> Unit)?,
     onDelete: (() -> Unit)?
 ) {
@@ -373,16 +361,6 @@ private fun CollectionItemRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(SongTheme.colors.bgCardSub),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(text = collection.icon, fontSize = 20.sp)
-            }
-
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -390,6 +368,9 @@ private fun CollectionItemRow(
                 ) {
                     Text(
                         text = collection.name,
+                        modifier = Modifier.weight(1f, fill = false),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isSelected) SongTheme.colors.primary else SongTheme.colors.textMain
@@ -410,6 +391,8 @@ private fun CollectionItemRow(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "${collection.songCount} 首 · 均 ${String.format("%.2f%%", collection.avgAchievement)} · AP ${collection.apCount}",
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     fontSize = 11.sp,
                     color = SongTheme.colors.textMuted
                 )
@@ -420,57 +403,42 @@ private fun CollectionItemRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            CollectionRowAction("更新", onRefresh)
             // Action buttons for custom collections
             if (onEdit != null) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(SongTheme.colors.bgCardSub)
-                        .clickable(onClick = onEdit),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = "✏️", fontSize = 12.sp)
-                }
+                CollectionRowAction("编辑", onEdit)
             }
 
             if (onDelete != null) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(SongTheme.colors.bgCardSub)
-                        .clickable(onClick = onDelete),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = "🗑️", fontSize = 12.sp)
-                }
-            }
-
-            if (isSelected) {
-                Text(
-                    text = "✓",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Black,
-                    color = SongTheme.colors.primary,
-                    modifier = Modifier.padding(start = 4.dp)
-                )
+                CollectionRowAction("删除", onDelete)
             }
         }
     }
 }
 
 @Composable
+private fun CollectionRowAction(label: String, onClick: () -> Unit) {
+    Text(
+        text = label,
+        fontSize = 11.sp,
+        color = SongTheme.colors.primary,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(SongTheme.colors.bgCardSub)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+    )
+}
+
+@Composable
 private fun CollectionFormDialog(
     dialogTitle: String,
     initialName: String,
-    initialIcon: String,
     confirmButtonText: String,
-    onConfirm: (name: String, icon: String) -> Unit,
+    onConfirm: (name: String) -> Unit,
     onDismiss: () -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
-    var selectedIcon by remember { mutableStateOf(initialIcon) }
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
@@ -531,60 +499,6 @@ private fun CollectionFormDialog(
                     }
                 }
 
-                // Icon Picker
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "选择图标",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = SongTheme.colors.textMuted
-                        )
-                        Text(
-                            text = "当前已选: $selectedIcon",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = SongTheme.colors.primary
-                        )
-                    }
-
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(6),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(130.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(SongTheme.colors.bgCard)
-                            .border(1.dp, SongTheme.colors.border, RoundedCornerShape(8.dp))
-                            .padding(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        items(AVAILABLE_ICONS) { icon ->
-                            val isIconSelected = icon == selectedIcon
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isIconSelected) SongTheme.colors.primary.copy(alpha = 0.2f) else SongTheme.colors.bgCardSub)
-                                    .border(
-                                        1.dp,
-                                        if (isIconSelected) SongTheme.colors.primary else Color.Transparent,
-                                        RoundedCornerShape(8.dp)
-                                    )
-                                    .clickable { selectedIcon = icon },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(text = icon, fontSize = 18.sp)
-                            }
-                        }
-                    }
-                }
-
                 // Buttons Row
                 Row(
                     modifier = Modifier
@@ -600,7 +514,7 @@ private fun CollectionFormDialog(
                     Button(
                         onClick = {
                             if (name.isNotBlank()) {
-                                onConfirm(name.trim(), selectedIcon)
+                                onConfirm(name.trim())
                             }
                         },
                         enabled = name.isNotBlank(),

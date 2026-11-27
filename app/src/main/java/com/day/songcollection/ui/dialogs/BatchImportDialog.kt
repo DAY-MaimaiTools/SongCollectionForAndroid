@@ -36,6 +36,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.day.songcollection.model.BatchImportChartItem
 import com.day.songcollection.model.CollectionSummary
+import com.day.songcollection.model.CollectionImportFilter
+import com.day.songcollection.model.ConstantRange
 import com.day.songcollection.theme.SongTheme
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -116,7 +118,8 @@ fun BatchImportDialog(
     collections: List<CollectionSummary>,
     currentCollection: CollectionSummary,
     allSongCharts: List<BatchImportChartItem>,
-    onConfirmImport: (CollectionSummary, List<String>) -> Unit,
+    savedFilters: Map<String, CollectionImportFilter>,
+    onConfirmImport: (CollectionSummary, CollectionImportFilter) -> Unit,
     onDismiss: () -> Unit
 ) {
     var selectedDiffs by remember { mutableStateOf(setOf(3, 4)) }
@@ -126,6 +129,16 @@ fun BatchImportDialog(
         mutableStateOf(currentCollection.ifEmptyOrNull(collections.firstOrNull()))
     }
     var collectionDropdownExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(targetCollection.id) {
+        val saved = savedFilters[targetCollection.id]
+        selectedDiffs = saved?.difficulties ?: setOf(3, 4)
+        selectedPresets = saved?.ranges?.mapNotNull { range ->
+            LEVEL_PRESETS.find { it.start == range.min && it.end == range.max }?.label
+        }?.toSet().orEmpty()
+        sliderRange = saved?.ranges?.singleOrNull()?.let { it.min.toFloat()..it.max.toFloat() }
+            ?: (12.0f..15.0f)
+    }
 
     val activeRanges = remember(selectedPresets, sliderRange) {
         if (selectedPresets.isNotEmpty()) {
@@ -137,18 +150,12 @@ fun BatchImportDialog(
         }
     }
 
-    val inRange: (Double) -> Boolean = remember(activeRanges) {
-        { lv -> activeRanges.any { range -> lv >= range.start && lv <= range.endInclusive } }
+    val importFilter = remember(selectedDiffs, activeRanges) {
+        CollectionImportFilter(selectedDiffs, activeRanges.map { ConstantRange(it.start, it.endInclusive) })
     }
 
-    val matches = remember(allSongCharts, selectedDiffs, inRange) {
-        if (selectedDiffs.isEmpty()) {
-            emptyList()
-        } else {
-            allSongCharts.filter { item ->
-                selectedDiffs.contains(item.diffIndex) && inRange(item.levelValue)
-            }
-        }
+    val matches = remember(allSongCharts, importFilter) {
+        allSongCharts.filter(importFilter::matches)
     }
 
     val totalCount = matches.size
@@ -183,22 +190,11 @@ fun BatchImportDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFFEFF6FF)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "📥",
-                                    fontSize = 18.sp
-                                )
-                            }
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "批量导入至个人合集",
                                     fontSize = 16.sp,
@@ -476,7 +472,6 @@ fun BatchImportDialog(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     modifier = Modifier.weight(1f, fill = false)
                                 ) {
-                                    Text(text = targetCollection?.icon ?: "📁", fontSize = 13.sp)
                                     Text(
                                         text = "${targetCollection?.name ?: "请选择合集"} (${targetCollection?.songCount ?: 0})",
                                         fontSize = 12.sp,
@@ -507,7 +502,6 @@ fun BatchImportDialog(
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Text(text = col.icon, fontSize = 13.sp)
                                                 Text(
                                                     text = "${col.name} (${col.songCount})",
                                                     fontSize = 12.sp,
@@ -664,7 +658,7 @@ fun BatchImportDialog(
                         }
 
                         // Confirm button
-                        val canConfirm = totalCount > 0
+                        val canConfirm = totalCount > 0 && collections.any { it.id == targetCollection.id }
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
@@ -672,7 +666,7 @@ fun BatchImportDialog(
                                     if (canConfirm) Color(0xFF2563EB) else Color(0xFF2563EB).copy(alpha = 0.4f)
                                 )
                                 .clickable(enabled = canConfirm) {
-                                    onConfirmImport(targetCollection, matches.map { it.key })
+                                    onConfirmImport(targetCollection, importFilter)
                                 }
                                 .padding(horizontal = 18.dp, vertical = 8.dp),
                             contentAlignment = Alignment.Center
@@ -692,5 +686,5 @@ fun BatchImportDialog(
 }
 
 private fun CollectionSummary.ifEmptyOrNull(fallback: CollectionSummary?): CollectionSummary {
-    return if (this.name.isNotEmpty()) this else (fallback ?: this)
+    return if (this.id.isNotEmpty()) this else (fallback ?: this)
 }

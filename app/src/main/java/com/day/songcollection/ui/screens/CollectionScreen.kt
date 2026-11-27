@@ -53,7 +53,8 @@ fun CollectionScreen(
             currentCollection = currentCollection,
             onCollectionClick = { viewModel.showCollectionSelector(true) },
             onStatsClick = { viewModel.showAnalytics(true) },
-            onImportClick = { viewModel.showBatchImport(true) }
+            onImportClick = { viewModel.showBatchImport(true) },
+            onUpdateClick = { onMessage(viewModel.refreshCollectionSongs(currentCollection.id)) }
         )
 
         // Metric Summary Strip
@@ -80,7 +81,6 @@ fun CollectionScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(text = "🔍", fontSize = 14.sp)
                 Box(modifier = Modifier.weight(1f)) {
                     if (searchQuery.isEmpty()) {
                         Text(
@@ -168,7 +168,6 @@ fun CollectionScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(text = "⚙", fontSize = 11.sp)
                         Text(
                             text = "筛选",
                             fontSize = 11.sp,
@@ -228,8 +227,6 @@ fun CollectionScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(text = "🎵", fontSize = 32.sp)
-                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "暂无匹配的推分曲目",
                         fontSize = 14.sp,
@@ -292,8 +289,9 @@ fun CollectionScreen(
             collections = uiState.collections,
             selectedCollection = currentCollection,
             onSelect = { viewModel.selectCollection(it) },
-            onCreateCollection = { name, icon -> onMessage(viewModel.createCollection(name, icon)) },
-            onUpdateCollection = { id, name, icon -> onMessage(viewModel.updateCollection(id, name, icon)) },
+            onCreateCollection = { name -> onMessage(viewModel.createCollection(name)) },
+            onUpdateCollection = { id, name -> onMessage(viewModel.updateCollection(id, name)) },
+            onRefreshCollection = { id -> onMessage(viewModel.refreshCollectionSongs(id)) },
             onDeleteCollection = { id -> onMessage(viewModel.deleteCollection(id)) },
             onDismiss = { viewModel.showCollectionSelector(false) }
         )
@@ -304,7 +302,10 @@ fun CollectionScreen(
             collections = uiState.collections,
             currentCollection = currentCollection,
             allSongCharts = allSongCharts,
-            onConfirmImport = { target, keys -> onMessage(viewModel.batchImport(target, keys)) },
+            savedFilters = uiState.collections.mapNotNull { collection ->
+                viewModel.savedImportFilter(collection.id)?.let { collection.id to it }
+            }.toMap(),
+            onConfirmImport = { target, filter -> onMessage(viewModel.batchImport(target, filter)) },
             onDismiss = { viewModel.showBatchImport(false) }
         )
     }

@@ -9,13 +9,12 @@ import com.day.songcollection.model.RankDistributionItem
 import com.day.songcollection.model.Song
 import com.day.songcollection.model.SyncMedal
 
-fun summarizeCollection(name: String, icon: String, songs: List<Song>): CollectionSummary {
+fun summarizeCollection(name: String, songs: List<Song>): CollectionSummary {
     val played = songs.mapNotNull { it.userScore }.filter { it.isPlayed }
     val avg = if (played.isEmpty()) 0.0 else played.map { it.achievement }.average()
     return CollectionSummary(
         id = name,
         name = name,
-        icon = icon,
         songCount = songs.size,
         avgAchievement = avg,
         apCount = played.count { it.comboMedal == ComboMedal.AP || it.comboMedal == ComboMedal.AP_PLUS },

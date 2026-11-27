@@ -3,7 +3,6 @@ package com.day.songcollection.model
 data class CollectionSummary(
     val id: String,
     val name: String,
-    val icon: String = "📑",
     val isSystem: Boolean = false,
     val songCount: Int,
     val avgAchievement: Double,

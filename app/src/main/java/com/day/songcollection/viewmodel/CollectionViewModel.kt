@@ -63,7 +63,7 @@ class CollectionViewModel(
         collectionSongs,
         _uiState.map { it.currentCollection }.distinctUntilChanged()
     ) { songs, current ->
-        summarizeCollection(current.name, current.icon, songs).copy(id = current.id, isSystem = current.isSystem)
+        summarizeCollection(current.name, songs).copy(id = current.id, isSystem = current.isSystem)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), EMPTY_COLLECTION)
 
     val analytics: StateFlow<AnalyticsOverview> = combine(
@@ -153,9 +153,9 @@ class CollectionViewModel(
         reloadCurrentEntries()
     }
 
-    fun createCollection(name: String, icon: String): String {
+    fun createCollection(name: String): String {
         val repo = app()?.collectionRepository ?: return "应用未初始化"
-        val result = repo.createCollection(name, icon)
+        val result = repo.createCollection(name)
         if (result.isFailure) {
             return result.exceptionOrNull()?.message ?: "创建失败"
         }
@@ -163,10 +163,10 @@ class CollectionViewModel(
         return "已创建合集「${name}」"
     }
 
-    fun updateCollection(id: String, name: String, icon: String): String {
+    fun updateCollection(id: String, name: String): String {
         val repo = app()?.collectionRepository ?: return "应用未初始化"
         val index = repo.getCollections().indexOfFirst { it.label == id }
-        val result = repo.renameCollection(index, name, icon)
+        val result = repo.renameCollection(index, name)
         if (result.isFailure) {
             return result.exceptionOrNull()?.message ?: "更新失败"
         }
@@ -185,9 +185,10 @@ class CollectionViewModel(
         return "已删除合集「${id}」"
     }
 
-    fun batchImport(targetCollection: CollectionSummary, keys: List<String>): String {
+    fun batchImport(targetCollection: CollectionSummary, filter: CollectionImportFilter): String {
         val repo = app()?.collectionRepository ?: return "应用未初始化"
-        if (!repo.replaceList(targetCollection.name, keys)) {
+        val keys = allSongCharts.value.filter(filter::matches).map { it.key }
+        if (!repo.replaceList(targetCollection.name, keys, filter)) {
             return "导入失败"
         }
         refreshCollections(selectLabel = targetCollection.name)
@@ -195,12 +196,25 @@ class CollectionViewModel(
         return "已导入 ${keys.size} 首谱面至「${targetCollection.name}」"
     }
 
+    fun savedImportFilter(id: String): CollectionImportFilter? =
+        app()?.collectionRepository?.getCollection(id)?.importFilter
+
+    fun refreshCollectionSongs(id: String): String {
+        val repo = app()?.collectionRepository ?: return "应用未初始化"
+        val collection = repo.getCollection(id) ?: return "合集不存在"
+        val filter = collection.importFilter ?: return "请先批量导入一次，以保存筛选条件"
+        val keys = allSongCharts.value.filter(filter::matches).map { it.key }
+        val added = repo.appendMatches(id, keys) ?: return "更新失败"
+        refreshCollections()
+        return if (added == 0) "暂无新的匹配谱面" else "已向「$id」新增 $added 首谱面"
+    }
+
     private fun refreshCollections(selectLabel: String? = _uiState.value.currentCollection.name.ifEmpty { null }) {
         val app = app() ?: return
         val colls = app.collectionRepository.getCollections()
         val summaries = colls.map { coll ->
             val songs = app.catalogStore.buildCollectionEntries(coll.list)
-            summarizeCollection(coll.label, coll.icon, songs)
+            summarizeCollection(coll.label, songs).copy(isSystem = coll.isSystem)
         }
         val match = selectLabel?.let { label -> summaries.find { it.name == label } } ?: summaries.firstOrNull()
         val entries = if (match != null) {

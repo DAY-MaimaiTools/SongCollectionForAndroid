@@ -104,7 +104,6 @@ fun MoreActionsBottomSheet(
                     } else {
                         collections.forEach { col ->
                             MoreActionItem(
-                                icon = col.icon,
                                 iconBg = SongTheme.colors.primary.copy(alpha = 0.12f),
                                 title = col.name,
                                 subtitle = "${col.songCount} 首",
@@ -137,7 +136,6 @@ fun MoreActionsBottomSheet(
                         }
                     )
                     MoreActionItem(
-                        icon = "📑",
                         iconBg = Color(0xFF2563EB).copy(alpha = 0.12f),
                         title = "添加到合集",
                         subtitle = "将当前谱面加入已有合集",
@@ -161,7 +159,7 @@ fun MoreActionsBottomSheet(
 
 @Composable
 private fun MoreActionItem(
-    icon: String,
+    icon: String? = null,
     iconBg: Color,
     title: String,
     subtitle: String,
@@ -179,7 +177,7 @@ private fun MoreActionItem(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(
+        if (icon != null) Box(
             modifier = Modifier
                 .size(38.dp)
                 .clip(RoundedCornerShape(10.dp))

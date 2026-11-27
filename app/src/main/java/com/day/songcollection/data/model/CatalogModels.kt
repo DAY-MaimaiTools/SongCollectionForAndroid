@@ -106,7 +106,8 @@ data class SongDataFile(
 data class Collection(
     val label: String,
     val list: MutableSet<String>,
-    val icon: String = "📑"
+    val isSystem: Boolean = false,
+    val importFilter: com.day.songcollection.model.CollectionImportFilter? = null
 )
 
 data class SearchIndexConfig(
