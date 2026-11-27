@@ -3,7 +3,7 @@ package com.day.songcollection.data.model
 const val CURRENT_SONG_VERSION = 6
 const val CURRENT_SCORE_VERSION = 7
 const val CURRENT_CHART_STATS_VERSION = 1
-const val DEFAULT_SONG_UPDATE_TIME = "2025-11-6 18:08:00"
+const val DEFAULT_SONG_UPDATE_TIME = "2026-11-27 09:16:56"
 const val DEFAULT_SCORE_UPDATE_TIME = "从未获取"
 const val INDEX_SCHEMA_VERSION = 3
 const val ANALYZER_VERSION = 1
