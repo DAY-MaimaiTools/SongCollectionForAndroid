@@ -30,7 +30,7 @@ import com.day.songcollection.model.*
 import com.day.songcollection.theme.SongTheme
 import com.day.songcollection.ui.components.*
 import com.day.songcollection.ui.dialogs.AchievementCalculatorBottomSheet
-import com.day.songcollection.ui.dialogs.ChartPreviewBottomSheet
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.day.songcollection.ui.dialogs.MoreActionsBottomSheet
 import com.day.songcollection.ui.sharing.shareSongCard
 import com.day.songcollection.viewmodel.SongDetailViewModel
@@ -56,7 +56,8 @@ fun SongDetailScreen(
 
     var showMoreActionsSheet by remember { mutableStateOf(false) }
     var showAchievementCalculatorSheet by remember { mutableStateOf(false) }
-    var showChartPreviewSheet by remember { mutableStateOf(false) }
+    var showChartPreview by rememberSaveable(song.id) { mutableStateOf(false) }
+    val detailScroll = rememberScrollState()
     var isSharing by remember { mutableStateOf(false) }
 
     fun copyToClipboard(label: String, text: String) {
@@ -69,6 +70,11 @@ fun SongDetailScreen(
     val selectedDiff = uiState.selectedDifficulty
     val selectedChartType = uiState.selectedChartType
     val selectedSource = uiState.selectedSource
+
+    if (showChartPreview) {
+        ChartPreviewScreen(song, selectedChartType, selectedDiff, onBack = { showChartPreview = false }, modifier = modifier)
+        return
+    }
 
     val currentChart = song.chart(selectedChartType, selectedDiff)
     val userScore = viewModel.scoreForChart(song, selectedChartType, selectedDiff)
@@ -122,7 +128,7 @@ fun SongDetailScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(detailScroll)
                 .padding(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -734,7 +740,7 @@ fun SongDetailScreen(
                 collections = collections,
                 onDismiss = { showMoreActionsSheet = false },
                 onOpenCalculator = { showAchievementCalculatorSheet = true },
-                onOpenChartPreview = { showChartPreviewSheet = true },
+                onOpenChartPreview = { showMoreActionsSheet = false; showChartPreview = true },
                 onAddToCollection = { col ->
                     currentChart?.let { chart ->
                         viewModel.addScoreToCollection(col.name, song, chart)?.let(onMessage)
@@ -775,9 +781,6 @@ fun SongDetailScreen(
             )
         }
 
-        if (showChartPreviewSheet) {
-            ChartPreviewBottomSheet(song, selectedChartType, selectedDiff, onDismiss = { showChartPreviewSheet = false })
-        }
     }
 }
 

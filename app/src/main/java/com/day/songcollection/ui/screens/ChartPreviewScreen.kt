@@ -1,6 +1,11 @@
-package com.day.songcollection.ui.dialogs
+package com.day.songcollection.ui.screens
 
 import android.media.MediaPlayer
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import com.day.songcollection.ui.dialogs.PreviewOptions
+import com.day.songcollection.ui.dialogs.SimaiLines
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,17 +33,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChartPreviewBottomSheet(song: Song, type: ChartType, difficulty: Difficulty, onDismiss: () -> Unit) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = SongTheme.colors.bgApp,
-        contentColor = SongTheme.colors.textMain
-    ) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun ChartPreviewScreen(song: Song, type: ChartType, difficulty: Difficulty, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    BackHandler(onBack = onBack)
+    Column(modifier.fillMaxSize().background(SongTheme.colors.bgApp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回曲目详情", tint = SongTheme.colors.textMain) }
             Text("谱面预览", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = SongTheme.colors.textMain)
+        }
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("${song.title} · ${type.label} ${difficulty.fullName}", color = SongTheme.colors.textMuted)
             var retry by remember { mutableIntStateOf(0) }
             val resourceId = if (type == ChartType.UTAGE) song.chart(type, difficulty)?.diffId?.toString() ?: song.id else song.id
@@ -109,7 +112,6 @@ private fun Playback(assets: PreviewAssets, onError: (String) -> Unit) {
         if (seeking == null) { stamp = player.timestamp; position = if (stamp == null) player.currentPosition else playbackMs() }
         delay(100)
     } }
-    if (duration <= 0) { CircularProgressIndicator(); return }
     fun seek(target: Int) {
         val ms = target.coerceIn(0, duration)
         stamp = null; seeking = ms; player.seekTo(ms.toLong(), MediaPlayer.SEEK_CLOSEST)
@@ -121,6 +123,12 @@ private fun Playback(assets: PreviewAssets, onError: (String) -> Unit) {
         stage.clock = { preview ?: playbackMs() }
         stage.running = playing && preview == null; stage.requestFrame()
     })
+    if (duration <= 0) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            CircularProgressIndicator(Modifier.size(24.dp)); Text("正在准备播放音频…")
+        }
+        return
+    }
     Slider(value = (drag ?: seeking ?: position).toFloat().coerceIn(0f,duration.toFloat()), valueRange = 0f..duration.toFloat(),
         onValueChange = { drag = it.toInt() }, onValueChangeFinished = {
             drag?.let(::seek); drag = null

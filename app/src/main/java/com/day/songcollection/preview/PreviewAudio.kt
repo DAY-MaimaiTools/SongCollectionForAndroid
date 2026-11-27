@@ -53,20 +53,42 @@ internal class PreviewAudio private constructor(private val pcm: RandomAccessFil
 
     companion object {
         suspend fun open(context: Context, assets: PreviewAssets): PreviewAudio {
-            val temp = File.createTempFile("preview-", ".pcm",context.cacheDir)
-            val pcm = RandomAccessFile(temp,"rw")
-            temp.delete() // Android keeps the descriptor alive; dismissal or process death reclaims the file.
+            // Cache only unmixed music: difficulties and volume settings share it.
+            var handle: RandomAccessFile? = null
             try {
-                val format = decode(assets.music,pcm)
-                val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-                val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                require(channels in 1..2 && pcm.length() > 0 && pcm.length() % (2*channels) == 0L)
+                val (rate, channels) = PreviewCache.withDirectory(context.cacheDir) { dir ->
+                    val music = assets.music
+                    val prefix = "pcm1-${music.nameWithoutExtension}-${music.length()}-${music.lastModified()}-"
+                    val cached = dir.listFiles().orEmpty().filter { it.extension == "pcm" && it.name.startsWith("pcm1-") }
+                    for (file in cached) {
+                        if (!file.name.startsWith(prefix)) continue
+                        val fields = file.nameWithoutExtension.removePrefix(prefix).split('-')
+                        val hz = fields.getOrNull(0)?.toIntOrNull() ?: continue
+                        val ch = fields.getOrNull(1)?.toIntOrNull() ?: continue
+                        if (hz > 0 && ch in 1..2 && file.length() > 0 && file.length() == fields.getOrNull(2)?.toLongOrNull()) {
+                            handle = RandomAccessFile(file, "r")
+                            return@withDirectory hz to ch
+                        }
+                    }
+                    val temp = File(dir, "music-pcm.part")
+                    try {
+                        val format = RandomAccessFile(temp, "rw").use { it.setLength(0); decode(music, it) }
+                        val hz = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        val ch = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        require(hz > 0 && ch in 1..2 && temp.length() > 0 && temp.length() % (2 * ch) == 0L)
+                        val dest = File(dir, "$prefix$hz-$ch-${temp.length()}.pcm")
+                        check(temp.renameTo(dest)) { "无法保存解码音频" }
+                        cached.filter { it != dest }.forEach { it.delete() }
+                        handle = RandomAccessFile(dest, "r")
+                        hz to ch
+                    } finally { temp.delete() }
+                }
                 val samples = Cue.entries.associateWith { cue ->
                     currentCoroutineContext().ensureActive()
                     context.resources.openRawResource(cue.resource).use { wav(it.readBytes(),rate) }
                 }
-                return PreviewAudio(pcm,channels,CueMixer(assets.events,samples,rate))
-            } catch (e: Throwable) { pcm.close(); throw e }
+                return PreviewAudio(checkNotNull(handle),channels,CueMixer(assets.events,samples,rate))
+            } catch (e: Throwable) { handle?.close(); throw e }
         }
         private suspend fun decode(file: File, pcm: RandomAccessFile): MediaFormat {
             val ex = MediaExtractor()
