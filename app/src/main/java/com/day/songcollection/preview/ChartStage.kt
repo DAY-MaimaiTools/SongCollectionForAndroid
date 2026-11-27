@@ -11,6 +11,12 @@ internal data class StageDisplay(val mirror: Int = 0, val judgment: Int = 2, val
     val rotation: Boolean = true, val pink: Boolean = false, val highlight: Boolean = false,
     val fireworks: Boolean = true, val fps: Int = 0, val quality: Int = 1)
 
+// Web engine: the displayed speed is converted to hiSpeed before dividing the 2250 ms window.
+internal fun approachMs(scrollSpeed: Float, localSpeed: Double): Double {
+    val multiplier = if (localSpeed == 0.0) 1.0 else abs(localSpeed)
+    return 2250.0 / (scrollSpeed * ((2.0 / 3) * .9)) / multiplier
+}
+
 internal class ChartStage(context: Context, private val assets: PreviewAssets) : TextureView(context), TextureView.SurfaceTextureListener, Choreographer.FrameCallback {
     private val frames = Choreographer.getInstance()
     private var surface: Surface? = null
@@ -68,8 +74,8 @@ internal class ChartStage(context: Context, private val assets: PreviewAssets) :
     private val latest = DoubleArray(notes.size).apply {
         for (i in indices) this[i] = maxOf(notes[i].end, if (i > 0) this[i-1] else Double.NEGATIVE_INFINITY)
     }
-    private val longestApproach = notes.maxOf { 5400.0 / abs(it.speed).coerceIn(.15, 8.0) }
-    private fun approach(n: PreviewNote) = 5400.0 / (scrollSpeed * abs(n.speed).coerceIn(.15, 8.0))
+    private val longestApproach = notes.maxOf { approachMs(1f, it.speed) }
+    private fun approach(n: PreviewNote) = approachMs(scrollSpeed, n.speed)
     private fun ink(color: Int, width: Float = 0f) {
         paint.color = color; paint.style = if (width > 0) Paint.Style.STROKE else Paint.Style.FILL; paint.strokeWidth = width
     }

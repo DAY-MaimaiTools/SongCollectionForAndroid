@@ -170,7 +170,7 @@ private fun Playback(assets: PreviewAssets, onError: (String) -> Unit) {
         }
     }
     when (panel) {
-        "Simai 原文" -> SimaiLines(assets.lines, drag ?: seeking ?: position, ::seek)
+        "Simai 原文" -> SimaiLines(assets.lines, drag ?: seeking ?: position, playing && drag == null && seeking == null, ::playbackMs, ::seek)
         "预览设置" -> options.Controls()
     }
 }

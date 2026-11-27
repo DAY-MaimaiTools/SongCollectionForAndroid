@@ -13,7 +13,9 @@ internal object Simai {
     private val segment = Regex("(pp|qq|[-<>^vpqszVw])([1-8])([1-8])?([bx]*)(?:\\[([^]]+)])?([bx]*)")
     private val button = Regex("([A-E]?)([1-8]?)([bhxf?!@$]*)(?:\\[([^]]+)])?([bx]*)")
 
-    data class Line(val time: Double, val text: String)
+    data class Chunk(val time: Double, val text: String)
+    data class Line(val time: Double, val chunks: List<Chunk>, val marker: String? = null, val comment: String? = null)
+    private val markerPattern = Regex("\\(([\\d.]+)\\)(?:\\{([\\d.]+)\\})?|\\{([\\d.]+)\\}")
     data class Chart(val notes: List<PreviewNote>, val lines: List<Line>)
 
     fun parse(text: String, difficulty: Int?) = parseChart(text, difficulty).notes
@@ -78,13 +80,40 @@ internal object Simai {
             time += beat * 4 / divisor
         }
         require(notes.isNotEmpty()) { "谱面没有音符" }
-        var cellIndex = 0
-        val lines = body.lineSequence().filter { it.isNotBlank() }.map { line ->
-            val start = times[cellIndex.coerceAtMost(times.lastIndex)]
-            cellIndex += line.substringBefore("||").count { it == ',' }
-            Line(start, line.trimEnd())
-        }.toList()
-        return Chart(notes.sortedBy { it.time }, lines)
+        return Chart(notes.sortedBy { it.time }, sourceLines(body, times))
+    }
+
+    private fun sourceLines(body: String, times: List<Double>): List<Line> = buildList {
+        var cell = 0
+        fun time() = times[cell.coerceAtMost(times.lastIndex)]
+        for (line in body.lineSequence()) {
+            val chunks = mutableListOf<Chunk>()
+            fun flush(comment: String? = null) {
+                if (chunks.isNotEmpty() || comment != null) {
+                    add(Line(chunks.firstOrNull()?.time ?: time(), chunks.toList(), comment = comment))
+                    chunks.clear()
+                }
+            }
+            val cells = line.substringBefore("||").split(',')
+            cells.forEachIndexed { index, raw ->
+                var start = 0
+                for (marker in markerPattern.findAll(raw)) {
+                    val prefix = raw.substring(start, marker.range.first).trim()
+                    if (prefix.isNotEmpty()) chunks += Chunk(time(), prefix)
+                    flush()
+                    val label = listOfNotNull(marker.groups[1]?.let { "BPM ${it.value}" },
+                        (marker.groups[2] ?: marker.groups[3])?.let { "1/${it.value}" }).joinToString(" | ")
+                    add(Line(time(), emptyList(), marker = label))
+                    start = marker.range.last + 1
+                }
+                val text = raw.substring(start).trim()
+                if (index < cells.lastIndex) {
+                    chunks += Chunk(time(), "$text,")
+                    cell++
+                } else if (text.isNotEmpty()) chunks += Chunk(time(), text)
+            }
+            flush(line.indexOf("||").takeIf { it >= 0 }?.let { line.substring(it) })
+        }
     }
 
     private fun timing(value: String, beat: Double): Pair<Double, Double> {

@@ -1,6 +1,10 @@
 package com.day.songcollection.ui.dialogs
 
 import android.content.SharedPreferences
+import androidx.compose.animation.core.animateRectAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -9,6 +13,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.day.songcollection.preview.Simai
@@ -96,21 +106,66 @@ private fun Volume(label: String, value: Float, onChange: (Float) -> Unit, onFin
 }
 
 @Composable
-internal fun SimaiLines(lines: List<Simai.Line>, position: Int, seek: (Int) -> Unit) {
+internal fun SimaiLines(lines: List<Simai.Line>, position: Int, playing: Boolean, clock: () -> Int, seek: (Int) -> Unit) {
     val state = rememberLazyListState()
-    var low = 0; var high = lines.size
-    while (low < high) {
-        val mid = (low + high) ushr 1
-        if (lines[mid].time <= position) low = mid + 1 else high = mid
+    var follow by remember { mutableStateOf(true) }
+    val currentClock by rememberUpdatedState(clock)
+    fun location(ms: Int): Pair<Int, Int> {
+        val row = activeIndex(lines.size, ms) { lines[it].time }
+        val chunks = lines.getOrNull(row)?.chunks.orEmpty()
+        return row to activeIndex(chunks.size, ms) { chunks[it].time }
     }
-    val current = low - 1
-    LaunchedEffect(current) {
-        if (current >= 0 && state.layoutInfo.visibleItemsInfo.none { it.index == current }) state.scrollToItem(current)
+    var active by remember(lines) { mutableStateOf(location(position)) }
+    LaunchedEffect(lines, playing, if (playing) null else position) {
+        if (playing) while (true) withFrameNanos { active = location(currentClock()) }
+        else active = location(position)
+    }
+    LaunchedEffect(state) {
+        state.interactionSource.interactions.collect { if (it is DragInteraction.Start) follow = false }
+    }
+    LaunchedEffect(active.first, follow) {
+        if (follow && active.first >= 0) {
+            val height = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == active.first }?.size ?: 0
+            state.scrollToItem(active.first, (height - state.layoutInfo.viewportSize.height).coerceAtMost(0) / 2)
+        }
     }
     LazyColumn(Modifier.fillMaxWidth().height(200.dp), state = state) {
         items(lines.size) { i ->
-            Text(lines[i].text, Modifier.fillMaxWidth().clickable { seek(lines[i].time.roundToInt()) }.padding(6.dp),
-                fontFamily = FontFamily.Monospace, color = if (i == current) SongTheme.colors.primary else SongTheme.colors.textMain)
+            SimaiRow(lines[i], i == active.first, if (i == active.first) active.second else -1, seek)
         }
+    }
+    if (!follow) TextButton(onClick = { follow = true }) { Text("恢复自动滚动") }
+}
+
+private inline fun activeIndex(size: Int, position: Int, time: (Int) -> Double): Int {
+    var low = 0; var high = size
+    while (low < high) {
+        val mid = (low + high) ushr 1
+        if (time(mid).roundToInt() <= position) low = mid + 1 else high = mid
+    }
+    return low - 1
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SimaiRow(line: Simai.Line, active: Boolean, chunk: Int, seek: (Int) -> Unit) {
+    val gold = Color(0xFFFFC928)
+    val accent = if (line.marker == null) gold else SongTheme.colors.textMain
+    val bounds = remember(line) { mutableStateMapOf<Int, Rect>() }
+    val target = bounds[chunk]
+    val highlight = if (target != null) animateRectAsState(target, tween(90), label = "Simai chunk") else null
+    FlowRow(Modifier.fillMaxWidth().background(if (active) accent.copy(alpha = .16f) else Color.Transparent)
+        .clickable { seek(line.time.roundToInt()) }.padding(horizontal = 6.dp, vertical = 2.dp)
+        .drawBehind {
+            highlight?.value?.let { drawRoundRect(gold.copy(alpha = .8f), it.topLeft, it.size, CornerRadius(3.dp.toPx())) }
+        }, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        line.marker?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+        line.chunks.forEachIndexed { i, cell ->
+            Text(cell.text, Modifier.onGloballyPositioned { bounds[i] = it.boundsInParent() }
+                .clickable { seek(cell.time.roundToInt()) }.padding(horizontal = 2.dp),
+                fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall,
+                color = if (i == chunk) Color.Black else SongTheme.colors.textMain)
+        }
+        line.comment?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = SongTheme.colors.textMain.copy(alpha = .6f)) }
     }
 }

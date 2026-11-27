@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SimaiTest {
+    @Test fun previewApproachMatchesWebSpeedAndChartMultipliers() {
+        assertEquals(625.0, approachMs(6f, 1.0), .001)
+        assertEquals(1250.0, approachMs(3f, 0.0), .001)
+        assertEquals(6250.0, approachMs(6f, -.1), .001)
+        assertEquals(62.5, approachMs(6f, 10.0), .001)
+    }
+
     @Test fun cueMixSurvivesBufferBoundariesAndRandomAccess() {
         val mixer = CueMixer(listOf(SoundEvent(1,setOf(Cue.Hold),7),SoundEvent(2,setOf(Cue.Tap),2),
             SoundEvent(3,setOf(Cue.Tap,Cue.Answer),3)),mapOf(Cue.Hold to shortArrayOf(2,4),
@@ -27,9 +34,11 @@ class SimaiTest {
     }
     @Test fun sourceLinesFollowSelectedChartAcrossTempoChangesAndComments() {
         val chart = Simai.parseChart("&first=0.25\n&inote_2=(120){4}1,, || ,\n(240){8}2,3,\n4,E\n&inote_3=(240)8,E", 2)
-        assertEquals(listOf(250.0, 1250.0, 1500.0), chart.lines.map { it.time })
-        assertEquals("(120){4}1,, || ,", chart.lines.first().text)
-        assertEquals("4,E", chart.lines.last().text)
+        assertEquals(listOf("BPM 120 | 1/4", "BPM 240 | 1/8"), chart.lines.mapNotNull { it.marker })
+        assertEquals("|| ,", chart.lines.single { it.comment != null }.comment)
+        val chunks = chart.lines.flatMap { it.chunks }
+        assertEquals(listOf("1,", ",", "2,", "3,", "4,", "E"), chunks.map { it.text })
+        assertEquals(listOf(250.0, 750.0, 1250.0, 1375.0, 1500.0, 1625.0), chunks.map { it.time })
     }
 
     @Test fun simultaneousHitsShareOneAnswerAndHeadlessSlideOnlySoundsOnLaunch() {
