@@ -1,10 +1,13 @@
 package com.day.songcollection.preview
 
 import android.content.Context
-import android.media.MediaDataSource
+import android.media.AudioFormat
+import android.media.AudioTrack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -13,58 +16,69 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.roundToInt
 
-/** Seekable PCM WAV. The player decodes one timeline, so BGM and cues share its output latency. */
+/** Decode ahead, but mix only the small buffer about to reach the output device. */
 internal class PreviewAudio private constructor(private val pcm: PreviewPcm,
-    private val mixer: CueMixer) : MediaDataSource() {
+    private val mixer: CueMixer) {
     private val channels = pcm.channels
     private val stride = pcm.stride
     val decoded get() = pcm.decoded
-    // MediaPlayer expects a stable WAV size, even when the offsets change during playback.
-    private val length = maxOf(pcm.frames + mixer.rate*2, mixer.endFrame.toLong()+mixer.rate/5)*stride
     @Volatile var musicOffset = 0
     @Volatile var soundOffset = 0
     fun durationMs() = maxOf((pcm.frames*1000/mixer.rate).toInt()+musicOffset,
-        (mixer.endFrame*1000L/mixer.rate).toInt()+soundOffset,1).coerceAtMost((length/stride*1000/mixer.rate).toInt())
-    private val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
-        put("RIFF".toByteArray()); putInt((length+36).toInt()); put("WAVEfmt ".toByteArray()); putInt(16)
-        putShort(1); putShort(channels.toShort()); putInt(mixer.rate); putInt(mixer.rate*stride)
-        putShort(stride.toShort()); putShort(16); put("data".toByteArray()); putInt(length.toInt())
-    }.array()
-    private val block = ByteArray(2048*stride)
-    private val shorts = ByteBuffer.wrap(block).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-    private val cues = FloatArray(2048)
+        (mixer.endFrame*1000L/mixer.rate).toInt()+soundOffset,1)
     @Volatile var music = .8f
     @Volatile var answer = .6f
     @Volatile var hit = 1f
-    override fun getSize() = length + header.size
-    override fun close() = pcm.close()
-    @Synchronized override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
-        if (size == 0) return 0
-        if (position !in 0 until getSize()) return -1
-        var pos = position; var dst = offset; val end = offset + minOf(size.toLong(), getSize()-position).toInt()
-        if (pos < header.size) {
-            val n = minOf(header.size-pos.toInt(), end-dst); header.copyInto(buffer,dst,pos.toInt(),pos.toInt()+n)
-            dst += n; pos += n
-        }
-        val gain = music
-        val musicDelay = (musicOffset*mixer.rate/1000.0).roundToInt()
-        val soundDelay = (soundOffset*mixer.rate/1000.0).roundToInt()
-        while (dst < end) {
-            val byte = pos-header.size; val skip = (byte%stride).toInt(); val first = (byte/stride).toInt()
-            val n = minOf(block.size-skip,end-dst); val frames = (skip+n+stride-1)/stride
+    fun openTrack(): AudioTrack {
+        val mask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
+        val encoding = AudioFormat.ENCODING_PCM_16BIT
+        val minimum = AudioTrack.getMinBufferSize(mixer.rate, mask, encoding)
+        require(minimum > 0) { "不支持的预览音频格式" }
+        return AudioTrack.Builder().setAudioFormat(AudioFormat.Builder().setSampleRate(mixer.rate)
+            .setChannelMask(mask).setEncoding(encoding).build()).setBufferSizeInBytes(minimum * 2).build()
+    }
+
+    fun elapsedMs(track: AudioTrack) = (track.playbackHeadPosition.toLong() * 1000 / mixer.rate).toInt()
+
+    suspend fun stream(track: AudioTrack, startMs: Int) = withContext(Dispatchers.IO) {
+        val capacity = maxOf(1, mixer.rate / 100)
+        val block = ByteArray(capacity * stride)
+        val shorts = ByteBuffer.wrap(block).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val cues = FloatArray(capacity)
+        val base = (startMs.toLong() * mixer.rate / 1000).toInt()
+        var first = base
+        while (true) {
+            ensureActive()
+            val frames = minOf(capacity, (durationMs().toLong() * mixer.rate / 1000 - first).toInt())
+            if (frames <= 0) break
+            val musicDelay = (musicOffset*mixer.rate/1000.0).roundToInt()
+            val soundDelay = (soundOffset*mixer.rate/1000.0).roundToInt()
             val start = first.toLong()-musicDelay
             val lead = (-start).coerceIn(0, frames.toLong()).toInt()
             if (lead > 0) block.fill(0, 0, lead * stride)
-            val read = if (lead == frames) 0 else pcm.read(start + lead, frames - lead, block, lead * stride)
+            val read = if (lead == frames) 0 else runInterruptible { pcm.read(start + lead, frames - lead, block, lead * stride) }
             if (lead + read < frames) block.fill(0, (lead + read) * stride, frames * stride)
             mixer.mix(first-soundDelay,frames,cues,answer,hit)
+            val gain = music
             for (f in 0 until frames) for (c in 0 until channels) {
                 val i = f*channels+c
                 shorts.put(i,(shorts[i]*gain+cues[f]).roundToInt().coerceIn(-32768,32767).toShort())
             }
-            block.copyInto(buffer,dst,skip,skip+n); dst += n; pos += n
+            var sent = 0
+            while (sent < frames * stride) {
+                ensureActive()
+                val n = track.write(block, sent, frames * stride - sent, AudioTrack.WRITE_NON_BLOCKING)
+                check(n >= 0) { "预览音频输出失败：$n" }
+                if (n == 0) delay(3) else sent += n
+            }
+            first += frames
         }
-        return dst-offset
+        // A short tail (including a seek near EOF) may not reach the normal start threshold.
+        block.fill(0)
+        while (track.playbackHeadPosition < first - base) {
+            check(track.write(block, 0, block.size, AudioTrack.WRITE_NON_BLOCKING) >= 0)
+            delay(5)
+        }
     }
 
     companion object {

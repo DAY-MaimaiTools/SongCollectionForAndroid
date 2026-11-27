@@ -74,7 +74,7 @@ internal class PreviewPcm(
                                         PreviewPcm(temp, rate, channels, durationUs * rate / 1_000_000).also { pcm = it }
                                     }, onChunk = { source, frames, complete ->
                                         source.publish(frames, complete)
-                                        // A WAV needs a stable size. Files without duration metadata use exact EOF.
+                                        // Without duration metadata, wait for EOF to expose a usable timeline.
                                         if (source.estimatedFrames > 0 || complete) ready.complete(source)
                                     })
                                 }
