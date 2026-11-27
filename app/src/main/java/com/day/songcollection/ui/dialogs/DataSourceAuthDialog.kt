@@ -458,26 +458,9 @@ fun DataSourceAuthDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(SongTheme.colors.bgCardSub)
-                            .border(1.dp, SongTheme.colors.border, RoundedCornerShape(6.dp))
-                            .clickable(enabled = !isSyncing) {
-                                input = ""
-                                authorizationCode = ""
-                                errorMessage = null
-                                errorCode = null
-                                nfcNoticeVisible = false
-                                viewModel.clearScoreCredential(config.sourceId, onMessage)
-                            }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Text("清除历史凭证", fontSize = 11.5.sp, color = SongTheme.colors.textMuted)
-                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier

@@ -9,6 +9,7 @@ import com.day.songcollection.data.model.ScoreSource
 import com.day.songcollection.model.DataSourceItem
 import com.day.songcollection.preview.PreviewCache
 import com.day.songcollection.preview.PreviewCacheUsage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -19,6 +20,8 @@ data class SettingsUiState(
     val scoreProviders: List<DataSourceItem> = emptyList(),
     val authDialogSource: String? = null,
     val syncingCatalog: Boolean = false,
+    val syncingLxns: Boolean = false,
+    val clearingScoreCredential: String? = null,
     val previewCacheUsage: PreviewCacheUsage? = null,
     val clearingPreviewCache: Boolean = false
 )
@@ -50,11 +53,13 @@ class SettingsViewModel(
         val app = app()
         return SettingsUiState(
             dataSources = DataSourceRegistry.buildSongSources(app?.songRepository, app?.chartStatsRepository),
-            scoreProviders = DataSourceRegistry.buildScoreProviders(app?.scoreRepository)
+            scoreProviders = DataSourceRegistry.buildScoreProviders(app?.scoreRepository, app?.prefs)
         )
     }
 
     fun showScoreAuth(sourceId: String?) {
+        val state = _uiState.value
+        if (sourceId != null && (state.clearingScoreCredential != null || state.syncingLxns)) return
         _uiState.update { it.copy(authDialogSource = sourceId) }
     }
 
@@ -137,15 +142,23 @@ class SettingsViewModel(
     }
 
     fun syncScoreProvider(item: DataSourceItem, onMessage: (String) -> Unit) {
+        val state = _uiState.value
+        if (state.syncingLxns || state.clearingScoreCredential != null) return
         val app = app()
         if (item.id != "lxns" || app == null || app.prefs.lxnsOAuth.accessToken.isBlank()) {
             showScoreAuth(item.id)
             return
         }
+        _uiState.update { it.copy(syncingLxns = true) }
         viewModelScope.launch {
-            val result = syncLxnsOAuth(onMessage)
-            if (result.isFailure) {
-                onMessage("同步失败：${result.exceptionOrNull()?.message}")
+            val result = try {
+                syncLxnsOAuth(onMessage)
+            } finally {
+                _uiState.update { it.copy(syncingLxns = false) }
+                refreshSources()
+            }
+            result.onFailure {
+                onMessage("同步失败：${it.message}")
                 if (app.prefs.lxnsOAuth.accessToken.isBlank()) showScoreAuth("lxns")
             }
         }
@@ -157,7 +170,7 @@ class SettingsViewModel(
     suspend fun completeLxnsOAuth(code: String, onMessage: (String) -> Unit): Result<Int> {
         val app = app() ?: return Result.failure(IllegalStateException("应用未初始化"))
         app.lxnsOAuth.exchange(code).getOrElse { return Result.failure(it) }
-        return syncLxnsOAuth(onMessage)
+        return syncLxnsOAuth(onMessage).also { refreshSources() }
     }
 
     suspend fun syncScoreSource(
@@ -187,25 +200,33 @@ class SettingsViewModel(
         val result = app.scoreRepository.fetch(source, trimmed)
         if (result.isSuccess && source == ScoreSource.LXNS) app.lxnsOAuth.usePersonalToken()
         onScoreSynced(source, result, onMessage)
+        if (result.isFailure) refreshSources()
         return result
     }
 
     fun clearScoreCredential(sourceId: String, onMessage: (String) -> Unit) {
         val app = app() ?: return
         val source = DataSourceRegistry.scoreSourceOf(sourceId)
+        val state = _uiState.value
+        if (source == ScoreSource.EMPTY || state.syncingLxns || state.clearingScoreCredential != null) return
+        _uiState.update { it.copy(clearingScoreCredential = sourceId) }
         viewModelScope.launch {
-            if (source == ScoreSource.LXNS) app.lxnsOAuth.clear()
-            val creds = app.prefs.credentials
-            app.prefs.setCredentials(
+            try {
                 when (source) {
-                    ScoreSource.USAGI -> creds.copy(usagi = "")
-                    ScoreSource.LXNS -> creds.copy(lxns = "")
-                    ScoreSource.DIVINGFISH -> creds.copy(divingfish = "")
-                    ScoreSource.EMPTY -> creds
+                    ScoreSource.LXNS -> app.lxnsOAuth.clear()
+                    ScoreSource.USAGI -> app.prefs.setCredentials(app.prefs.credentials.copy(usagi = ""))
+                    ScoreSource.DIVINGFISH -> app.prefs.setCredentials(app.prefs.credentials.copy(divingfish = ""))
+                    ScoreSource.EMPTY -> Unit
                 }
-            )
-            refreshSources()
-            onMessage("已清除历史凭证")
+                onMessage("已删除本机保存的${DataSourceRegistry.sourceLabel(source)}凭证")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                onMessage("无法删除凭证，请重试")
+            } finally {
+                refreshSources()
+                _uiState.update { it.copy(clearingScoreCredential = null) }
+            }
         }
     }
 
@@ -231,7 +252,7 @@ class SettingsViewModel(
         _uiState.update {
             it.copy(
                 dataSources = DataSourceRegistry.buildSongSources(app?.songRepository, app?.chartStatsRepository),
-                scoreProviders = DataSourceRegistry.buildScoreProviders(app?.scoreRepository)
+                scoreProviders = DataSourceRegistry.buildScoreProviders(app?.scoreRepository, app?.prefs)
             )
         }
     }

@@ -65,7 +65,6 @@ class AppPreferences(
     }
 
     suspend fun setCredentials(value: Credentials) {
-        credentials = value
         dataStore.edit {
             it[CREDENTIALS] = JSONObject()
                 .put("divingfish", value.divingfish)
@@ -73,6 +72,7 @@ class AppPreferences(
                 .put("usagi", value.usagi)
                 .toString()
         }
+        credentials = value
     }
 
     suspend fun setLxnsOAuth(value: LxnsOAuth) {

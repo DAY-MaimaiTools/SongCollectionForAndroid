@@ -18,7 +18,7 @@ data class AnalyticsOverview(
     val collectionName: String = "14+ 推分单 (142)",
     val songCount: Int = 48,
     val avgAchievement: Double = 100.4182,
-    val totalPlayCount: Int = 428,
+    val totalPlayCount: Int? = null,
     val sssPlusRate: String = "45.8%",
     val rankDistribution: List<RankDistributionItem> = listOf(
         RankDistributionItem("SSS+", 22, "45.8%", 45.8f),

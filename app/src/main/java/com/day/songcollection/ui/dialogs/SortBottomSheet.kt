@@ -23,11 +23,12 @@ import com.day.songcollection.theme.SongTheme
 @Composable
 fun SortBottomSheet(
     sortState: SortState,
+    hasPlayCounts: Boolean,
     onDismiss: () -> Unit,
     onApply: (SortState) -> Unit,
     onReset: () -> Unit
 ) {
-    var currentSort by remember(sortState) { mutableStateOf(sortState) }
+    var currentSort by remember(sortState, hasPlayCounts) { mutableStateOf(sortState) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -126,7 +127,7 @@ fun SortBottomSheet(
                     .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                SortField.entries.forEach { field ->
+                SortField.entries.filter { hasPlayCounts || it != SortField.PLAY_COUNT }.forEach { field ->
                     val isSelected = currentSort.field == field
                     Row(
                         modifier = Modifier

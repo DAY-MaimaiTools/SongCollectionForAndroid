@@ -21,6 +21,7 @@ enum class MainTab(val index: Int, val title: String, val icon: String) {
 
 data class MainUiState(
     val activeTab: MainTab = MainTab.SEARCH,
+    val tabHistory: List<MainTab> = emptyList(),
     val selectedSong: Song? = null,
     val themeMode: String = "system",
     val snackbarMessage: String? = null
@@ -50,15 +51,30 @@ class MainViewModel(
     }
 
     fun setTab(tab: MainTab) {
-        _uiState.update { it.copy(activeTab = tab, selectedSong = null) }
+        _uiState.update { state ->
+            if (state.activeTab == tab) state else state.copy(
+                activeTab = tab,
+                tabHistory = (state.tabHistory + state.activeTab).filterNot { it == tab },
+                selectedSong = null
+            )
+        }
+    }
+
+    fun goBack() {
+        _uiState.update { state ->
+            when {
+                state.selectedSong != null -> state.copy(selectedSong = null)
+                state.tabHistory.isNotEmpty() -> state.copy(
+                    activeTab = state.tabHistory.last(),
+                    tabHistory = state.tabHistory.dropLast(1)
+                )
+                else -> state
+            }
+        }
     }
 
     fun selectSong(song: Song) {
         _uiState.update { it.copy(selectedSong = song) }
-    }
-
-    fun clearSelectedSong() {
-        _uiState.update { it.copy(selectedSong = null) }
     }
 
     fun setThemeMode(mode: String) {

@@ -29,6 +29,7 @@ fun summarizeCollection(name: String, icon: String, songs: List<Song>): Collecti
 fun analyticsOf(name: String, songs: List<Song>): AnalyticsOverview {
     val total = songs.size
     val played = songs.mapNotNull { it.userScore }.filter { it.isPlayed }
+    val recordedPlayCounts = songs.mapNotNull { it.userScore?.playCount }
     fun pct(count: Int): Pair<String, Float> {
         if (total == 0) return "0.0%" to 0f
         val v = count * 100f / total
@@ -52,7 +53,7 @@ fun analyticsOf(name: String, songs: List<Song>): AnalyticsOverview {
         collectionName = "$name ($total)",
         songCount = total,
         avgAchievement = avg,
-        totalPlayCount = played.sumOf { it.playCount },
+        totalPlayCount = recordedPlayCounts.takeIf { it.isNotEmpty() }?.sum(),
         sssPlusRate = pct(rankAtLeast(Rank.SSS_PLUS)).first,
         rankDistribution = listOf(
             rankItem("SSS+", rankAtLeast(Rank.SSS_PLUS)),

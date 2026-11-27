@@ -84,18 +84,30 @@ object DataSourceRegistry {
         )
     }
 
-    fun buildScoreProviders(scoreRepository: ScoreRepository?): List<DataSourceItem> =
+    fun buildScoreProviders(scoreRepository: ScoreRepository?, prefs: AppPreferences?): List<DataSourceItem> =
         scoreProviderSpecs.map { spec ->
             val bucket = scoreRepository?.bucket(spec.source)
             val count = bucket?.list?.size ?: 0
+            val hasSavedCredential = when (spec.source) {
+                ScoreSource.LXNS -> !prefs?.credentials?.lxns.isNullOrBlank() ||
+                    !prefs?.lxnsOAuth?.accessToken.isNullOrBlank() || !prefs?.lxnsOAuth?.refreshToken.isNullOrBlank()
+                ScoreSource.DIVINGFISH -> !prefs?.credentials?.divingfish.isNullOrBlank()
+                ScoreSource.USAGI -> !prefs?.credentials?.usagi.isNullOrBlank()
+                ScoreSource.EMPTY -> false
+            }
             DataSourceItem(
                 id = spec.id,
                 icon = spec.icon,
                 name = spec.name,
-                status = if (count > 0) SourceStatus.CONNECTED else spec.defaultStatus,
+                status = if (hasSavedCredential) SourceStatus.CONNECTED else spec.defaultStatus,
                 description = spec.description,
-                updateTime = if (count > 0) "🕒 上次同步: ${bucket?.updateTime} · $count 条" else spec.emptyHint,
-                actionText = "同步成绩"
+                updateTime = when {
+                    count > 0 -> "🕒 上次同步: ${bucket?.updateTime} · $count 条"
+                    hasSavedCredential -> "🕒 暂无本地成绩"
+                    else -> spec.emptyHint
+                },
+                actionText = "同步成绩",
+                hasSavedCredential = hasSavedCredential
             )
         }
 

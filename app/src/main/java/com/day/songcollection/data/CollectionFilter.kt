@@ -66,7 +66,13 @@ fun filterCollection(
         SortField.FIT_DELTA -> ordered { abs(chartOf(it)?.fitDelta ?: 0.0) }
         SortField.ACHIEVEMENT -> ordered { it.userScore?.achievement ?: 0.0 }
         SortField.DX_SCORE -> ordered { dxScoreRadioOf(it) }
-        SortField.PLAY_COUNT -> ordered { it.userScore?.playCount ?: 0 }
+        SortField.PLAY_COUNT -> {
+            val knownFirst = compareBy<Song> { it.userScore?.playCount == null }
+            list.sortedWith(
+                if (sort.direction == SortDirection.DESC) knownFirst.thenByDescending { it.userScore?.playCount }
+                else knownFirst.thenBy { it.userScore?.playCount }
+            )
+        }
         SortField.TITLE -> ordered { it.title }
     }
 }

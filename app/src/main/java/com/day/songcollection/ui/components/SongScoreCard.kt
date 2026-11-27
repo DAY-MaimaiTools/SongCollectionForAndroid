@@ -155,12 +155,14 @@ fun SongScoreCard(
                     }
                 }
 
-                Text(
-                    text = "pc:${userScore.playCount}",
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = SongTheme.colors.textMuted
-                )
+                userScore.playCount?.let { count ->
+                    Text(
+                        text = "pc:$count",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = SongTheme.colors.textMuted
+                    )
+                }
                 Text(
                     text = "· ${song.version}",
                     fontSize = 9.sp,

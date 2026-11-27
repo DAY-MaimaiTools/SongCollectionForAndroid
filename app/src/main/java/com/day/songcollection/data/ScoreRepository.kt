@@ -151,8 +151,9 @@ class ScoreRepository(
         }
     }
 
-    fun current(): ScoreBucket = buckets[selected] ?: ScoreBucket()
+    fun current(): ScoreBucket = bucket(selected)
 
+    @Synchronized
     fun bucket(source: ScoreSource): ScoreBucket = buckets[source] ?: ScoreBucket()
 
     fun getScore(scoreId: String): Score? = current().list[scoreId]
@@ -163,15 +164,18 @@ class ScoreRepository(
     fun scoresForSong(songId: Int): List<Score> =
         current().list.values.filter { it.id == songId }
 
-    fun switchSource(source: ScoreSource) {
+    fun selectableSources(): List<ScoreSource> = ScoreSource.buckets.filter { bucket(it).list.isNotEmpty() }
+
+    @Synchronized
+    private fun switchSource(source: ScoreSource) {
         if (source != ScoreSource.EMPTY && buckets[source]?.list.isNullOrEmpty()) return
         selected = source
         persist()
     }
 
-    suspend fun setSelected(source: ScoreSource) {
+    suspend fun setSelected(source: ScoreSource) = withContext(Dispatchers.IO) {
         switchSource(source)
-        prefs.setSelectedDatasource(source.key)
+        prefs.setSelectedDatasource(selected.key)
     }
 
     suspend fun fetch(source: ScoreSource, credential: String): Result<Int> = when (source) {
@@ -193,13 +197,15 @@ class ScoreRepository(
         withContext(Dispatchers.IO) {
             val arr = api.fetchScores(credential).getOrElse { return@withContext Result.failure(it) }
             val converted = convertAny(arr, songs.getAllSongs().associateBy { it.id })
-            buckets[source] = ScoreBucket(
-                list = converted,
-                updateTime = formatDate(Date(now())),
-                version = CURRENT_SCORE_VERSION
-            )
-            if (selected == ScoreSource.EMPTY) selected = source
-            persist()
+            synchronized(this@ScoreRepository) {
+                buckets[source] = ScoreBucket(
+                    list = converted,
+                    updateTime = formatDate(Date(now())),
+                    version = CURRENT_SCORE_VERSION
+                )
+                if (selected == ScoreSource.EMPTY && converted.isNotEmpty()) selected = source
+                persist()
+            }
             prefs.setSelectedDatasource(selected.key)
             Result.success(converted.size)
         }
@@ -242,7 +248,7 @@ class ScoreRepository(
             val type = toLxnsType(item.optString("type"), item.optString("level_label"))
             val levelIndex = item.optInt("level_index")
             val diff = song.difficulty(type, levelIndex)
-            val playCount = if (item.has("play_count") && !item.isNull("play_count")) item.optInt("play_count") else null
+            val playCount = item.optPlayCount()
             return Score(
                 id = toLxnsStyleId(rawId),
                 songName = item.optString("title").ifEmpty { item.optString("song_name").ifEmpty { song.title } },
@@ -282,7 +288,6 @@ class ScoreRepository(
                 dxRating = 0,
                 type = parts.type,
                 isPlayed = false,
-                playCount = 0,
                 diffId = parts.id
             )
         }
@@ -337,7 +342,7 @@ class ScoreRepository(
                     dxRating = s.optInt("dx_rating"),
                     type = s.optString("type"),
                     isPlayed = s.playedFlag(),
-                    playCount = if (s.has("play_count") && !s.isNull("play_count")) s.optInt("play_count") else null,
+                    playCount = s.optPlayCount(),
                     diffId = if (s.has("diff_id") && !s.isNull("diff_id")) s.optInt("diff_id") else null
                 )
             }
@@ -375,6 +380,8 @@ class ScoreRepository(
             .put("is_played", isPlayed)
             .put("play_count", playCount ?: JSONObject.NULL)
             .put("diff_id", diffId ?: JSONObject.NULL)
+
+        private fun JSONObject.optPlayCount(): Int? = optInt("play_count", -1).takeIf { it >= 0 }
 
         private fun JSONObject.optNullableString(key: String): String? {
             if (!has(key) || isNull(key)) return null

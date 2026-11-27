@@ -1,9 +1,11 @@
 package com.day.songcollection.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.day.songcollection.theme.SongCollectionTheme
@@ -24,6 +26,12 @@ fun MainApp(
     val collectionState by collectionViewModel.uiState.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val tabStateHolder = rememberSaveableStateHolder()
+
+    BackHandler(
+        enabled = mainState.selectedSong != null || mainState.tabHistory.isNotEmpty(),
+        onBack = mainViewModel::goBack
+    )
 
     LaunchedEffect(mainState.snackbarMessage) {
         mainState.snackbarMessage?.let { msg ->
@@ -69,27 +77,29 @@ fun MainApp(
                         song = selectedSong,
                         viewModel = detailViewModel,
                         collections = collectionState.collections,
-                        onBack = { mainViewModel.clearSelectedSong() },
+                        onBack = mainViewModel::goBack,
                         onMessage = { mainViewModel.showMessage(it) }
                     )
                 } else {
-                    when (mainState.activeTab) {
-                        MainTab.COLLECTION -> CollectionScreen(
-                            viewModel = collectionViewModel,
-                            onSelectSong = openSongDetail,
-                            onMessage = { mainViewModel.showMessage(it) }
-                        )
-                        MainTab.SEARCH -> SearchScreen(
-                            viewModel = searchViewModel,
-                            onSelectSong = openSongDetail,
-                            onMessage = { mainViewModel.showMessage(it) }
-                        )
-                        MainTab.SETTINGS -> SettingsScreen(
-                            viewModel = settingsViewModel,
-                            themeMode = mainState.themeMode,
-                            onThemeModeChange = { mainViewModel.setThemeMode(it) },
-                            onMessage = { mainViewModel.showMessage(it) }
-                        )
+                    tabStateHolder.SaveableStateProvider(mainState.activeTab.name) {
+                        when (mainState.activeTab) {
+                            MainTab.COLLECTION -> CollectionScreen(
+                                viewModel = collectionViewModel,
+                                onSelectSong = openSongDetail,
+                                onMessage = { mainViewModel.showMessage(it) }
+                            )
+                            MainTab.SEARCH -> SearchScreen(
+                                viewModel = searchViewModel,
+                                onSelectSong = openSongDetail,
+                                onMessage = { mainViewModel.showMessage(it) }
+                            )
+                            MainTab.SETTINGS -> SettingsScreen(
+                                viewModel = settingsViewModel,
+                                themeMode = mainState.themeMode,
+                                onThemeModeChange = { mainViewModel.setThemeMode(it) },
+                                onMessage = { mainViewModel.showMessage(it) }
+                            )
+                        }
                     }
                 }
             }

@@ -13,5 +13,6 @@ data class DataSourceItem(
     val status: SourceStatus,
     val description: String,
     val updateTime: String,
-    val actionText: String
+    val actionText: String,
+    val hasSavedCredential: Boolean = false
 )

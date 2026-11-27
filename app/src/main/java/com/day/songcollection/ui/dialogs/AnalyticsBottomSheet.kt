@@ -140,7 +140,7 @@ fun AnalyticsBottomSheet(
                     }
                 }
 
-                // Card 2: 总累计游玩次数 (Emerald theme)
+                // Card 2: 已记录游玩次数 (Emerald theme)
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -159,13 +159,13 @@ fun AnalyticsBottomSheet(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "总累计游玩次数",
+                            text = "已记录游玩次数",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (SongTheme.colors.isDark) Color(0xFF34D399) else Color(0xFF16A34A)
                         )
                         Text(
-                            text = "${analytics.totalPlayCount} 次",
+                            text = analytics.totalPlayCount?.let { "$it 次" } ?: "暂无数据",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace,

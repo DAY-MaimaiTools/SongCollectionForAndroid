@@ -273,6 +273,7 @@ fun CollectionScreen(
     if (uiState.showSortSheet) {
         SortBottomSheet(
             sortState = sortState,
+            hasPlayCounts = uiState.hasPlayCounts,
             onDismiss = { viewModel.showSort(false) },
             onApply = { viewModel.setSortState(it) },
             onReset = { viewModel.setSortState(com.day.songcollection.model.SortState()) }

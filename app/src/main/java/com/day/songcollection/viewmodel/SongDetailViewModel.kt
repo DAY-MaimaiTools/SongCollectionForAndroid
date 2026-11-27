@@ -4,15 +4,20 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.day.songcollection.SongCollectionApp
+import com.day.songcollection.data.model.ScoreSource
 import com.day.songcollection.data.scoreUniId
 import com.day.songcollection.model.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 data class SongDetailUiState(
     val selectedDifficulty: Difficulty = Difficulty.MASTER,
     val selectedChartType: ChartType = ChartType.DX,
-    val selectedSource: String = "empty"
+    val selectedSource: ScoreSource = ScoreSource.EMPTY,
+    val selectableSources: List<ScoreSource> = emptyList(),
+    val scoreVersion: Long = 0,
+    val switchingSource: Boolean = false
 )
 
 class SongDetailViewModel(
@@ -21,18 +26,41 @@ class SongDetailViewModel(
 
     private fun app(): SongCollectionApp? = getApplication<Application>() as? SongCollectionApp
 
-    private val _uiState = MutableStateFlow(
-        SongDetailUiState(selectedSource = app()?.scoreRepository?.selected?.key ?: "empty")
-    )
+    private val _uiState = MutableStateFlow(SongDetailUiState())
     val uiState: StateFlow<SongDetailUiState> = _uiState.asStateFlow()
 
     init {
         val app = app()
         if (app != null) {
             viewModelScope.launch {
-                app.catalogStore.scoreVersion.drop(1).collect {
-                    _uiState.update { it.copy(selectedSource = app.scoreRepository.selected.key) }
+                app.catalogStore.scoreVersion.collect { version ->
+                    _uiState.update {
+                        it.copy(
+                            selectedSource = app.scoreRepository.selected,
+                            selectableSources = app.scoreRepository.selectableSources(),
+                            scoreVersion = version
+                        )
+                    }
                 }
+            }
+        }
+    }
+
+    fun selectSource(source: ScoreSource, onMessage: (String) -> Unit) {
+        val app = app() ?: return
+        val state = _uiState.value
+        if (state.switchingSource || source == state.selectedSource || source !in state.selectableSources) return
+        _uiState.update { it.copy(switchingSource = true) }
+        viewModelScope.launch {
+            try {
+                app.scoreRepository.setSelected(source)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                onMessage("无法保存成绩数据源，请重试")
+            } finally {
+                app.catalogStore.notifyScoresChanged()
+                _uiState.update { it.copy(switchingSource = false) }
             }
         }
     }

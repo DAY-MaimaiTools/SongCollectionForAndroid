@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.day.songcollection.calculator.AchievementCalculator
 import com.day.songcollection.calculator.NoteCounts
+import com.day.songcollection.data.DataSourceRegistry
+import com.day.songcollection.data.model.ScoreSource
 import com.day.songcollection.model.*
 import com.day.songcollection.theme.SongTheme
 import com.day.songcollection.ui.components.*
@@ -69,7 +71,6 @@ fun SongDetailScreen(
     val uiState by viewModel.uiState.collectAsState()
     val selectedDiff = uiState.selectedDifficulty
     val selectedChartType = uiState.selectedChartType
-    val selectedSource = uiState.selectedSource
 
     if (showChartPreview) {
         ChartPreviewScreen(song, selectedChartType, selectedDiff, onBack = { showChartPreview = false }, modifier = modifier)
@@ -77,8 +78,9 @@ fun SongDetailScreen(
     }
 
     val currentChart = song.chart(selectedChartType, selectedDiff)
-    val userScore = viewModel.scoreForChart(song, selectedChartType, selectedDiff)
-        ?: song.userScore?.takeIf { it.difficulty == selectedDiff && it.chartType == selectedChartType }
+    val userScore = remember(song, selectedChartType, selectedDiff, uiState.scoreVersion) {
+        viewModel.scoreForChart(song, selectedChartType, selectedDiff)
+    }
     val chartTagGroups = remember(song.title, selectedChartType, selectedDiff) {
         viewModel.chartTagGroups(song.title, selectedChartType, selectedDiff)
     }
@@ -248,25 +250,12 @@ fun SongDetailScreen(
                     }
                 }
 
-                // Data source dropdown
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(SongTheme.colors.bgCard)
-                        .border(1.dp, SongTheme.colors.border, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(text = "数据源:", fontSize = 11.sp, color = SongTheme.colors.textMuted)
-                    Text(
-                        text = selectedSource,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SongTheme.colors.textMain
-                    )
-                    Text(text = "⌄", fontSize = 10.sp, color = SongTheme.colors.textMuted)
-                }
+                ScoreSourceDropdown(
+                    selected = uiState.selectedSource,
+                    sources = uiState.selectableSources,
+                    switching = uiState.switchingSource,
+                    onSelect = { viewModel.selectSource(it, onMessage) }
+                )
             }
 
             // 3. Difficulty Selector Cards
@@ -440,18 +429,20 @@ fun SongDetailScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = SongTheme.colors.textMain
                                 )
-                                Text(text = "·", fontSize = 10.sp, color = SongTheme.colors.textSubtle)
-                                Text(
-                                    text = "游玩次数:",
-                                    fontSize = 10.sp,
-                                    color = SongTheme.colors.textMuted
-                                )
-                                Text(
-                                    text = "${userScore.playCount} 次",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = SongTheme.colors.textMain
-                                )
+                                userScore.playCount?.let { count ->
+                                    Text(text = "·", fontSize = 10.sp, color = SongTheme.colors.textSubtle)
+                                    Text(
+                                        text = "游玩次数:",
+                                        fontSize = 10.sp,
+                                        color = SongTheme.colors.textMuted
+                                    )
+                                    Text(
+                                        text = "$count 次",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SongTheme.colors.textMain
+                                    )
+                                }
                             }
                         }
 
@@ -781,6 +772,56 @@ fun SongDetailScreen(
             )
         }
 
+    }
+}
+
+@Composable
+private fun ScoreSourceDropdown(
+    selected: ScoreSource,
+    sources: List<ScoreSource>,
+    switching: Boolean,
+    onSelect: (ScoreSource) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(SongTheme.colors.bgCard)
+                .border(1.dp, SongTheme.colors.border, RoundedCornerShape(8.dp))
+                .clickable(enabled = sources.isNotEmpty() && !switching) { expanded = true }
+                .heightIn(min = 32.dp)
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text("数据源:", fontSize = 11.sp, color = SongTheme.colors.textMuted)
+            Text(
+                text = when {
+                    sources.isEmpty() -> "暂无成绩"
+                    selected !in sources -> "未选择"
+                    else -> DataSourceRegistry.sourceLabel(selected)
+                },
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = SongTheme.colors.textMain
+            )
+            if (sources.isNotEmpty()) Text("⌄", fontSize = 10.sp, color = SongTheme.colors.textMuted)
+        }
+        DropdownMenu(expanded = expanded && sources.isNotEmpty(), onDismissRequest = { expanded = false }) {
+            sources.forEach { source ->
+                DropdownMenuItem(
+                    text = { Text(DataSourceRegistry.sourceLabel(source)) },
+                    trailingIcon = if (source == selected) {
+                        { Text("✓", color = SongTheme.colors.primary) }
+                    } else null,
+                    onClick = {
+                        expanded = false
+                        onSelect(source)
+                    }
+                )
+            }
+        }
     }
 }
 

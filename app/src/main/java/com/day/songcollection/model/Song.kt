@@ -115,7 +115,7 @@ data class UserScore(
     val dxScore: Int,
     val maxDxScore: Int,
     val dxStars: Int,
-    val playCount: Int,
+    val playCount: Int?,
     val comboMedal: ComboMedal = ComboMedal.NONE,
     val syncMedal: SyncMedal = SyncMedal.NONE,
     val rank: Rank = Rank.fromAchievement(achievement),

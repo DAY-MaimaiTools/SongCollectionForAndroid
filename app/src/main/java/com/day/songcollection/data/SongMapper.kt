@@ -85,7 +85,7 @@ fun Score.toUserScore(chart: Chart?): UserScore {
         dxScore = dxScore,
         maxDxScore = if (maxDx > 0) maxDx else dxScore,
         dxStars = dxStars(dxScore, maxDx),
-        playCount = playCount ?: 0,
+        playCount = playCount,
         comboMedal = comboOf(fc),
         syncMedal = syncOf(fs),
         rank = Rank.fromRateType(rateType) ?: if (isPlayed) Rank.fromAchievement(achievements) else Rank.D,

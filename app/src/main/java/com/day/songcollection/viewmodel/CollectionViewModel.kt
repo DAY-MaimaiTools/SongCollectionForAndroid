@@ -16,13 +16,16 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private val DEFAULT_COLLECTION_SORT = SortState(SortField.ACHIEVEMENT, SortDirection.DESC)
+
 data class CollectionUiState(
     val collections: List<CollectionSummary> = emptyList(),
     val currentCollection: CollectionSummary = EMPTY_COLLECTION,
     val searchQuery: String = "",
     val useFitConstant: Boolean = true,
     val filterState: FilterState = FilterState(),
-    val sortState: SortState = SortState(SortField.ACHIEVEMENT, SortDirection.DESC),
+    val sortState: SortState = DEFAULT_COLLECTION_SORT,
+    val hasPlayCounts: Boolean = false,
     val showFilterSheet: Boolean = false,
     val showSortSheet: Boolean = false,
     val showAnalyticsSheet: Boolean = false,
@@ -117,7 +120,12 @@ class CollectionViewModel(
     }
 
     fun setSortState(state: SortState) {
-        _uiState.update { it.copy(sortState = state) }
+        _uiState.update { current ->
+            val sort = if (state.field == SortField.PLAY_COUNT && !current.hasPlayCounts) {
+                DEFAULT_COLLECTION_SORT
+            } else state
+            current.copy(sortState = sort)
+        }
     }
 
     fun showFilter(show: Boolean) {
@@ -200,10 +208,15 @@ class CollectionViewModel(
         } else {
             emptyList()
         }
+        val hasPlayCounts = app.scoreRepository.current().list.values.any { it.playCount != null }
         _uiState.update {
             it.copy(
                 collections = summaries,
-                currentCollection = match ?: EMPTY_COLLECTION
+                currentCollection = match ?: EMPTY_COLLECTION,
+                hasPlayCounts = hasPlayCounts,
+                sortState = if (!hasPlayCounts && it.sortState.field == SortField.PLAY_COUNT) {
+                    DEFAULT_COLLECTION_SORT
+                } else it.sortState
             )
         }
         _collectionEntries.value = entries

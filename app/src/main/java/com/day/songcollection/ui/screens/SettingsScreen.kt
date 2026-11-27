@@ -40,6 +40,7 @@ fun SettingsScreen(
     val scoreProviders = uiState.scoreProviders
     val authDialogSource = uiState.authDialogSource
     var confirmClearPreviewCache by rememberSaveable { mutableStateOf(false) }
+    var credentialToDelete by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(viewModel) { viewModel.refreshPreviewCache() }
 
@@ -140,10 +141,14 @@ fun SettingsScreen(
                 )
 
                 scoreProviders.forEach { item ->
+                    val busy = uiState.syncingLxns || uiState.clearingScoreCredential != null
                     DataSourceCard(
                         item = item,
                         onAction = { viewModel.syncScoreProvider(item, onMessage) },
-                        onClick = { viewModel.showScoreAuth(item.id) }
+                        onClick = if (!busy) ({ viewModel.showScoreAuth(item.id) }) else null,
+                        actionEnabled = !busy,
+                        actionLabel = if (item.id == "lxns" && uiState.syncingLxns) "同步中…" else item.actionText,
+                        onDeleteCredential = if (item.hasSavedCredential) ({ credentialToDelete = item.id }) else null
                     )
                 }
             }
@@ -183,6 +188,23 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { confirmClearPreviewCache = false }) { Text("取消") }
+            }
+        )
+    }
+
+    scoreProviders.firstOrNull { it.id == credentialToDelete && it.hasSavedCredential }?.let { item ->
+        AlertDialog(
+            onDismissRequest = { credentialToDelete = null },
+            title = { Text("删除凭证？") },
+            text = { Text("将删除本机保存的 ${item.name} 凭证。已同步的成绩会保留，下次同步需要重新输入凭证或授权。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    credentialToDelete = null
+                    viewModel.clearScoreCredential(item.id, onMessage)
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { credentialToDelete = null }) { Text("取消") }
             }
         )
     }
@@ -238,7 +260,8 @@ private fun DataSourceCard(
     onAction: () -> Unit,
     onClick: (() -> Unit)? = null,
     actionEnabled: Boolean = true,
-    actionLabel: String = item.actionText
+    actionLabel: String = item.actionText,
+    onDeleteCredential: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -299,20 +322,27 @@ private fun DataSourceCard(
             )
         }
 
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(SongTheme.colors.primary.copy(alpha = 0.1f))
-                .clickable(enabled = actionEnabled, onClick = onAction)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = actionLabel,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (actionEnabled) SongTheme.colors.primary else SongTheme.colors.textMuted
-            )
+        Column(horizontalAlignment = Alignment.End) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(SongTheme.colors.primary.copy(alpha = 0.1f))
+                    .clickable(enabled = actionEnabled, onClick = onAction)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = actionLabel,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (actionEnabled) SongTheme.colors.primary else SongTheme.colors.textMuted
+                )
+            }
+            if (onDeleteCredential != null) {
+                TextButton(onClick = onDeleteCredential, enabled = actionEnabled) {
+                    Text("删除凭证", fontSize = 11.sp)
+                }
+            }
         }
     }
 }
