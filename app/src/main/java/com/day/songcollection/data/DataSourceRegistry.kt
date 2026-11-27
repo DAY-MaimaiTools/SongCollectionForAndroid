@@ -1,5 +1,7 @@
 package com.day.songcollection.data
 
+import androidx.annotation.DrawableRes
+import com.day.songcollection.R
 import com.day.songcollection.data.model.ScoreSource
 import com.day.songcollection.model.DataSourceItem
 import com.day.songcollection.model.SourceStatus
@@ -7,7 +9,7 @@ import com.day.songcollection.model.SourceStatus
 private data class ScoreProviderSpec(
     val source: ScoreSource,
     val id: String,
-    val icon: String,
+    @field:DrawableRes val iconRes: Int,
     val name: String,
     val description: String,
     val emptyHint: String,
@@ -22,7 +24,7 @@ object DataSourceRegistry {
         ScoreProviderSpec(
             source = ScoreSource.LXNS,
             id = "lxns",
-            icon = "❄\uFE0F",
+            iconRes = R.drawable.lxns_logo,
             name = "落雪查分器(LXNS)",
             description = "落雪查分器",
             emptyHint = "🕒 尚未同步 · 填写 API 密钥后同步",
@@ -31,7 +33,7 @@ object DataSourceRegistry {
         ScoreProviderSpec(
             source = ScoreSource.DIVINGFISH,
             id = "diving_fish",
-            icon = "🐟",
+            iconRes = R.drawable.divingfish_logo,
             name = "水鱼查分器 (DivingFish)",
             description = "水鱼查分器",
             emptyHint = "🕒 尚未同步 · 填写导入 Token 后同步",
@@ -40,7 +42,7 @@ object DataSourceRegistry {
         ScoreProviderSpec(
             source = ScoreSource.USAGI,
             id = "usagi_card",
-            icon = "🐰",
+            iconRes = R.drawable.usagi_logo,
             name = "UsagiCard 兔卡查分器",
             description = "兔卡查分器,该数据源支持游玩次数显示",
             emptyHint = "🕒 尚未同步 · 填写 UUID 后同步",
@@ -57,7 +59,6 @@ object DataSourceRegistry {
         return listOf(
             DataSourceItem(
                 id = "usagi_meta",
-                icon = "",
                 name = "歌曲数据源",
                 status = SourceStatus.UP_TO_DATE,
                 description = "歌曲基础信息，从Usagi获取",
@@ -70,7 +71,6 @@ object DataSourceRegistry {
             ),
             DataSourceItem(
                 id = "usagi_fit",
-                icon = "",
                 name = "谱面拟合定数",
                 status = if (hasFit) SourceStatus.UP_TO_DATE else SourceStatus.BINDING,
                 description = "水鱼查分器的拟合数据",
@@ -97,7 +97,7 @@ object DataSourceRegistry {
             }
             DataSourceItem(
                 id = spec.id,
-                icon = spec.icon,
+                iconRes = spec.iconRes,
                 name = spec.name,
                 status = if (hasSavedCredential) SourceStatus.CONNECTED else spec.defaultStatus,
                 description = spec.description,
