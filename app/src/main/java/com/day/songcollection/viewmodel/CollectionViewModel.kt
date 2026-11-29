@@ -78,6 +78,18 @@ class CollectionViewModel(
         if (app != null) {
             refreshCollections()
             viewModelScope.launch {
+                app.catalogStore.allSongCharts.filter { it.isNotEmpty() }.take(1).collect { charts ->
+                    val repo = app.collectionRepository
+                    var initialized = false
+                    repo.getCollections().filter { it.isSystem && !it.systemInitialized }.forEach { collection ->
+                        val filter = collection.importFilter ?: return@forEach
+                        val matches = charts.asSequence().filter(filter::matches).map { it.key }.toList()
+                        initialized = repo.initializeSystemCollection(collection.label, matches) || initialized
+                    }
+                    if (initialized) refreshCollections()
+                }
+            }
+            viewModelScope.launch {
                 merge(
                     app.catalogStore.catalogVersion.drop(1),
                     app.catalogStore.scoreVersion.drop(1),

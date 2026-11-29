@@ -17,6 +17,7 @@ import com.day.songcollection.viewmodel.*
 @Composable
 fun MainApp(
     mainViewModel: MainViewModel = viewModel(),
+    plateViewModel: PlateViewModel = viewModel(),
     collectionViewModel: CollectionViewModel = viewModel(),
     searchViewModel: SearchViewModel = viewModel(),
     detailViewModel: SongDetailViewModel = viewModel(),
@@ -52,6 +53,13 @@ fun MainApp(
         mainViewModel.selectSong(song)
     }
 
+    val openPlateSongDetail: (com.day.songcollection.model.Song, com.day.songcollection.model.ChartType, com.day.songcollection.model.Difficulty) -> Unit = { song, chartType, difficulty ->
+        detailViewModel.bindSong(song)
+        detailViewModel.setChartType(song, chartType)
+        detailViewModel.setDifficulty(song, difficulty)
+        mainViewModel.selectSong(song)
+    }
+
     SongCollectionTheme(darkTheme = darkTheme) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -83,6 +91,10 @@ fun MainApp(
                 } else {
                     tabStateHolder.SaveableStateProvider(mainState.activeTab.name) {
                         when (mainState.activeTab) {
+                            MainTab.PLATE -> PlateScreen(
+                                viewModel = plateViewModel,
+                                onSelectSong = openPlateSongDetail
+                            )
                             MainTab.COLLECTION -> CollectionScreen(
                                 viewModel = collectionViewModel,
                                 onSelectSong = openSongDetail,

@@ -14,9 +14,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class MainTab(val index: Int, val title: String, val icon: String) {
-    COLLECTION(0, "收藏", "📑"),
-    SEARCH(1, "查歌", "🔍"),
-    SETTINGS(2, "设置", "⚙")
+    PLATE(0, "完成表", "🏆"),
+    COLLECTION(1, "收藏", "📑"),
+    SEARCH(2, "查歌", "🔍"),
+    SETTINGS(3, "设置", "⚙")
 }
 
 data class MainUiState(

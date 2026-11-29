@@ -29,6 +29,7 @@ class CollectionRepository(
                         label = obj.optString("label"),
                         list = obj.optJSONArray("list").toStringSet(),
                         isSystem = obj.optBoolean("isSystem") || defaultCollections().any { it.label == obj.optString("label") },
+                        systemInitialized = obj.optBoolean("systemInitialized"),
                         importFilter = obj.optJSONObject("importFilter")?.let { filter ->
                             val diffs = filter.optJSONArray("difficulties") ?: JSONArray()
                             val ranges = filter.optJSONArray("ranges") ?: JSONArray()
@@ -43,7 +44,16 @@ class CollectionRepository(
                     )
                 )
             }
+            defaultCollections().forEach { default ->
+                if (collections.none { it.label == default.label }) collections.add(default)
+            }
         }
+        val defaultOrder = defaultCollections().map { it.label }
+        val systemByName = collections.filter { it.isSystem }.associateBy { it.label }
+        val customCollections = collections.filterNot { it.isSystem }
+        collections.clear()
+        collections.addAll(defaultOrder.mapNotNull(systemByName::get))
+        collections.addAll(customCollections)
         persistCollections()
         messages.clear()
         val msgObj = store.readObjectOrNull(MESSAGES_FILE)
@@ -122,6 +132,16 @@ class CollectionRepository(
         return added
     }
 
+    fun initializeSystemCollection(label: String, ids: Iterable<String>): Boolean {
+        val index = collections.indexOfFirst { it.label == label && it.isSystem }
+        if (index < 0 || collections[index].systemInitialized) return false
+        val collection = collections[index]
+        collection.list.addAll(ids.filter { it.isNotEmpty() })
+        collections[index] = collection.copy(systemInitialized = true)
+        persistCollections()
+        return true
+    }
+
     fun removeScore(collection: String, scoreId: String): Boolean {
         val coll = collections.find { it.label == collection } ?: return false
         val removed = coll.list.remove(scoreId)
@@ -148,7 +168,8 @@ class CollectionRepository(
         for (c in collections) {
             val ids = JSONArray()
             c.list.forEach { ids.put(it) }
-            val obj = JSONObject().put("label", c.label).put("list", ids).put("isSystem", c.isSystem)
+            val obj = JSONObject().put("label", c.label).put("list", ids)
+                .put("isSystem", c.isSystem).put("systemInitialized", c.systemInitialized)
             c.importFilter?.let { filter ->
                 obj.put("importFilter", JSONObject()
                     .put("difficulties", JSONArray(filter.difficulties.toList()))
@@ -172,8 +193,12 @@ class CollectionRepository(
     private fun defaultCollections() = listOf(
         Collection("13分数列表", mutableSetOf(), isSystem = true,
             importFilter = CollectionImportFilter(setOf(3, 4), listOf(ConstantRange(13.0, 13.9)))),
+        Collection("13+分数列表", mutableSetOf(), isSystem = true,
+            importFilter = CollectionImportFilter(setOf(3, 4), listOf(ConstantRange(13.6, 13.9)))),
         Collection("14分数列表", mutableSetOf(), isSystem = true,
-            importFilter = CollectionImportFilter(setOf(3, 4), listOf(ConstantRange(14.0, 14.9))))
+            importFilter = CollectionImportFilter(setOf(3, 4), listOf(ConstantRange(14.0, 14.5)))),
+        Collection("14+分数列表", mutableSetOf(), isSystem = true,
+            importFilter = CollectionImportFilter(setOf(3, 4), listOf(ConstantRange(14.6, 14.9))))
     )
 
     private fun JSONArray?.toStringSet(): MutableSet<String> {

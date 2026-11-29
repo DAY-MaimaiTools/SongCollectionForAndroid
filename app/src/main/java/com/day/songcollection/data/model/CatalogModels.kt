@@ -107,6 +107,7 @@ data class Collection(
     val label: String,
     val list: MutableSet<String>,
     val isSystem: Boolean = false,
+    val systemInitialized: Boolean = false,
     val importFilter: com.day.songcollection.model.CollectionImportFilter? = null
 )
 
