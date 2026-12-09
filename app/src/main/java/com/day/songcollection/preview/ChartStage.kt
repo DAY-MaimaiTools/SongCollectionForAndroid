@@ -4,7 +4,8 @@ import android.content.Context
 import android.graphics.*
 import android.view.Choreographer
 import android.view.Surface
-import android.view.TextureView
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import kotlin.math.*
 
 internal data class StageDisplay(val mirror: Int = 0, val judgment: Int = 2, val effects: Boolean = true,
@@ -31,30 +32,57 @@ internal class ChartStage(
     context: Context,
     private val assets: PreviewAssets,
     private val onRenderedFps: (Int?) -> Unit
-) : TextureView(context), TextureView.SurfaceTextureListener, Choreographer.FrameCallback {
+) : SurfaceView(context), SurfaceHolder.Callback, Choreographer.FrameCallback {
     private val frames = Choreographer.getInstance()
     private var surface: Surface? = null
     private var posted = false
     private var due = 0L
     private var fpsSampleStart = 0L
     private var renderedFrames = 0
-    init { surfaceTextureListener = this }
+    init { holder.addCallback(this) }
     var settings = StageDisplay()
         set(value) {
-            if (field.fps != value.fps) due = 0L
+            val rateChanged = field.fps != value.fps
             val resize = field.quality != value.quality
-            if (resize || field.fps != value.fps || field.showFps != value.showFps) resetFpsSample()
+            if (resize || rateChanged || field.showFps != value.showFps) resetFpsSample()
             field = value
+            if (rateChanged) {
+                due = 0L
+                updateFrameRate()
+            }
             if (resize) resizeBuffer()
         }
     private fun resizeBuffer() {
+        if (width <= 0 || height <= 0) return
         val scale = when(settings.quality) { 0 -> .65f; 1 -> .85f; else -> 1f }
-        surfaceTexture?.setDefaultBufferSize((width*scale).roundToInt().coerceAtLeast(1), (height*scale).roundToInt().coerceAtLeast(1))
+        holder.setFixedSize((width*scale).roundToInt().coerceAtLeast(1), (height*scale).roundToInt().coerceAtLeast(1))
+    }
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        resizeBuffer()
+    }
+    private fun updateFrameRate() {
+        val target = surface ?: return
+        val screen = display ?: return
+        val current = screen.mode
+        // Idle refresh can be much lower than the fastest mode at this resolution.
+        val peak = screen.supportedModes.filter {
+            it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight
+        }.maxOfOrNull { it.refreshRate } ?: current.refreshRate
+        val rate = when {
+            !running -> 0f
+            settings.fps > 0 -> minOf(settings.fps.toFloat(), peak)
+            else -> peak
+        }
+        target.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
     }
     fun requestFrame() { if (!posted && surface != null) { posted = true; frames.postFrameCallback(this) } }
-    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, w: Int, h: Int) { resizeBuffer(); surface = Surface(texture); requestFrame() }
-    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, w: Int, h: Int) { resizeBuffer(); requestFrame() }
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        surface = holder.surface
+        updateFrameRate()
+    }
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) { requestFrame() }
+    private fun recordPostedFrame() {
         if (!running || !settings.showFps) return
         val now = System.nanoTime()
         if (fpsSampleStart == 0L) {
@@ -74,28 +102,36 @@ internal class ChartStage(
         renderedFrames = 0
         onRenderedFps(null)
     }
-    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        frames.removeFrameCallback(this)
+        posted = false
+        surface = null
+        due = 0L
         resetFpsSample()
-        frames.removeFrameCallback(this); posted = false; surface?.release(); surface = null; return true
     }
     override fun doFrame(frameTimeNanos: Long) {
         posted = false
         val target = surface ?: return
+        // Arm the next vsync before posting this buffer, which can block on RenderThread.
+        if (running) requestFrame()
         if (!running || settings.fps == 0 || frameTimeNanos + FRAME_TOLERANCE_NS >= due) {
             val c = target.lockHardwareCanvas()
             try { drawStage(c, clock(frameTimeNanos)) } finally { target.unlockCanvasAndPost(c) }
+            recordPostedFrame()
             val interval = if (settings.fps > 0) 1_000_000_000L/settings.fps else 0L
             due = nextFrameDeadline(frameTimeNanos, due, interval)
         }
-        if (running) requestFrame()
     }
     var scrollSpeed = 6f
     var slideDelayStep = 0
     var clock: (Long) -> Double = { 0.0 }
     var running = false
         set(value) {
-            if (field != value) resetFpsSample()
+            if (field == value) return
             field = value
+            due = 0L
+            resetFpsSample()
+            updateFrameRate()
         }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val path = Path()
