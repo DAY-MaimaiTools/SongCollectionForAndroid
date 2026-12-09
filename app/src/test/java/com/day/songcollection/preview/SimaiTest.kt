@@ -5,7 +5,8 @@ import org.junit.Test
 
 class SimaiTest {
     @Test fun everyPlaybackSpeedAdvancesEachFrameAcrossRepeatedHeadSamples() {
-        for (speed in listOf(.5f, .75f, 1f, 1.25f, 1.5f)) {
+        for (hundredths in 10..200) {
+            val speed = hundredths / 100f
             val clock = PreviewClock()
             clock.reset(0, 0L)
             clock.sync(0, 50_000_000L, speed)
@@ -19,10 +20,10 @@ class SimaiTest {
                     clock.sync(headMs, wallMs * 1_000_000L + 3_000_000L, speed)
                 }
                 val frame = clock.at(wallMs * 1_000_000L)
-                assertEquals(10.0 * speed, frame - previous, .001)
+                assertEquals("speed=$speed, wallMs=$wallMs", 10.0 * speed, frame - previous, .001)
                 previous = frame
             }
-            assertEquals(2000.0 * speed, previous, 4.0)
+            assertEquals("speed=$speed", 2000.0 * speed, previous, 4.0)
         }
     }
 
@@ -52,7 +53,8 @@ class SimaiTest {
     }
 
     @Test fun healthyPlaybackKeepsNominalSpeedAcrossDelayedAndNoisyPolls() {
-        for (speed in listOf(.5f, .75f, 1f, 1.25f, 1.5f)) {
+        for (hundredths in 10..200) {
+            val speed = hundredths / 100f
             val clock = PreviewClock()
             clock.reset(0, 0, speed)
             for (tick in 1..1200) {
@@ -63,7 +65,7 @@ class SimaiTest {
                     val lag = if (tick % 10 == 0) 90 else tick % 30
                     clock.sync(((wallMs - lag) * speed).toInt(), now, speed)
                 }
-                assertEquals((wallMs + 16.0) * speed, clock.at(now + 16_000_000L), .001)
+                assertEquals("speed=$speed, tick=$tick", (wallMs + 16.0) * speed, clock.at(now + 16_000_000L), .001)
             }
         }
     }

@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
@@ -20,10 +19,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.day.songcollection.theme.SongTheme
@@ -35,6 +36,7 @@ import com.day.songcollection.preview.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.awaitCancellation
+import kotlin.math.roundToInt
 
 @Composable
 internal fun ChartPreviewScreen(song: Song, type: ChartType, difficulty: Difficulty, onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -210,37 +212,56 @@ private fun Playback(assets: PreviewAssets, onError: (String) -> Unit) {
     }
 }
 
-private val playbackSpeeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f)
+private val playbackSpeeds = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlaybackSpeedMenu(speed: Float, onSpeedChange: (Float) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
+    val hundredths = (speed * 100).roundToInt().coerceIn(10, 200)
+    fun choose(value: Int) {
+        val next = value.coerceIn(10, 200)
+        if (next != hundredths) onSpeedChange(next / 100f)
+    }
     Box {
         TextButton(onClick = { expanded = true }, modifier = Modifier.widthIn(min = 112.dp)) {
             Text("倍速 ${playbackSpeedText(speed)}")
             Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            playbackSpeeds.forEach { option ->
-                val isSelected = option == speed
-                val label = if (option == 1f) "1×（正常）" else playbackSpeedText(option)
-                DropdownMenuItem(
-                    text = { Text(label) },
-                    onClick = {
-                        expanded = false
-                        if (!isSelected) onSpeedChange(option)
-                    },
-                    modifier = Modifier.semantics { selected = isSelected },
-                    trailingIcon = {
-                        if (isSelected) Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        else Spacer(Modifier.size(24.dp))
-                    }
+            Column(Modifier.width(280.dp).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { choose(hundredths - 1) }, enabled = hundredths > 10,
+                        modifier = Modifier.semantics { contentDescription = "倍速减少 0.01" }) { Text("−0.01") }
+                    Text(playbackSpeedText(speed), Modifier.weight(1f), textAlign = TextAlign.Center,
+                        fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { choose(hundredths + 1) }, enabled = hundredths < 200,
+                        modifier = Modifier.semantics { contentDescription = "倍速增加 0.01" }) { Text("+0.01") }
+                }
+                Slider(
+                    value = hundredths / 100f, onValueChange = { choose((it * 100).roundToInt()) },
+                    valueRange = .1f..2f, steps = 189,
+                    modifier = Modifier.semantics { contentDescription = "播放倍速，步长 0.01" },
+                    colors = SliderDefaults.colors(activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent)
                 )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("0.1×", style = MaterialTheme.typography.labelSmall)
+                    Text("2×", style = MaterialTheme.typography.labelSmall)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    playbackSpeeds.forEach { option ->
+                        FilterChip(
+                            selected = hundredths == (option * 100).roundToInt(),
+                            onClick = { choose((option * 100).roundToInt()) },
+                            label = { Text(playbackSpeedText(option)) }
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-private fun playbackSpeedText(speed: Float) = "${speed.toString().removeSuffix(".0")}×"
+private fun playbackSpeedText(speed: Float) = "${((speed * 100).roundToInt() / 100f).toString().removeSuffix(".0")}×"
 
 private fun clockText(ms: Int) = "${ms/60000}:${(ms/1000%60).toString().padStart(2, '0')}"
