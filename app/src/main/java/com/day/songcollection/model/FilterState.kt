@@ -1,13 +1,19 @@
 package com.day.songcollection.model
 
 enum class SortField(val label: String, val description: String, val icon: String, val shortLabel: String) {
+    RECOMMENDED("推荐度", "按与搜索关键词的相关性排序", "", "推荐度"),
+    ID("歌曲 ID", "按歌曲 ID 的数值大小排序", "", "ID"),
     CONSTANT("谱面定数", "按官方定数高低排序", "", "定数"),
     FIT_CONSTANT("拟合定数", "按水鱼拟合定数排序", "", "拟合"),
     FIT_DELTA("拟合定数差", "按拟合定数与官方定数差值绝对值排序", "️", "拟合差"),
     ACHIEVEMENT("达成率", "按历史个人最高达成率排序", "", "达成率"),
     DX_SCORE("DX 分数", "按 DX 分数占比 (成绩/理论) 排序", "", "DX分"),
     PLAY_COUNT("游玩次数", "按游玩次数排序", "", "PC"),
-    TITLE("曲名", "按曲目标题字母及假名排序", "🔤", "曲名")
+    TITLE("曲名", "按曲目标题字母及假名排序", "🔤", "曲名");
+
+    companion object {
+        val collectionFields = entries.filter { it != RECOMMENDED && it != ID }
+    }
 }
 
 enum class SortDirection(val label: String) {

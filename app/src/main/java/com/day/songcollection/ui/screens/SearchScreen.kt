@@ -16,16 +16,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.day.songcollection.model.Song
+import com.day.songcollection.model.SortDirection
+import com.day.songcollection.model.SortField
 import com.day.songcollection.model.splitVersionRows
 import com.day.songcollection.theme.SongTheme
 import com.day.songcollection.ui.components.SearchResultCard
 import com.day.songcollection.ui.components.SearchTopAppBar
 import com.day.songcollection.ui.dialogs.AdvancedSearchBottomSheet
+import com.day.songcollection.ui.dialogs.SortBottomSheet
+import com.day.songcollection.viewmodel.DEFAULT_SEARCH_SORT
 import com.day.songcollection.viewmodel.SearchViewModel
 
 @Composable
@@ -40,6 +45,7 @@ fun SearchScreen(
     val searchQuery = uiState.query
     val selectedVersion = uiState.selectedVersion
     val rawVersions = viewModel.metadata.versions
+    var showSortSheet by remember { mutableStateOf(false) }
 
     val (vRow1, vRow2) = remember(rawVersions) { rawVersions.splitVersionRows() }
 
@@ -195,22 +201,23 @@ fun SearchScreen(
             )
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(SongTheme.colors.bgCard)
+                    .border(1.dp, SongTheme.colors.border, RoundedCornerShape(16.dp))
+                    .clickable(role = Role.Button) { showSortSheet = true }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // Sort pill
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(SongTheme.colors.bgCard)
-                        .border(1.dp, SongTheme.colors.border, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(text = "ID ↓", fontSize = 10.sp, color = SongTheme.colors.textMain)
-                    Text(text = "▾", fontSize = 8.sp, color = SongTheme.colors.textMuted)
-                }
+                val arrow = if (uiState.sortState.direction == SortDirection.DESC) "↓" else "↑"
+                Text(
+                    text = "${uiState.sortState.field.shortLabel} $arrow",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = SongTheme.colors.textMain
+                )
+                Text(text = "▾", fontSize = 9.sp, color = SongTheme.colors.textMuted)
             }
         }
 
@@ -262,6 +269,18 @@ fun SearchScreen(
             onDismiss = { viewModel.showAdvancedSearch(false) },
             onApply = { viewModel.setAdvancedSearchState(it) },
             onReset = { viewModel.resetAdvancedSearchState() }
+        )
+    }
+
+    if (showSortSheet) {
+        SortBottomSheet(
+            sortState = uiState.sortState,
+            hasPlayCounts = uiState.hasPlayCounts,
+            onDismiss = { showSortSheet = false },
+            onApply = viewModel::setSortState,
+            onReset = { viewModel.setSortState(DEFAULT_SEARCH_SORT) },
+            defaultSort = DEFAULT_SEARCH_SORT,
+            sortFields = SortField.entries
         )
     }
 }

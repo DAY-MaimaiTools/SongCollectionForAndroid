@@ -4,7 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,7 +28,9 @@ fun SortBottomSheet(
     hasPlayCounts: Boolean,
     onDismiss: () -> Unit,
     onApply: (SortState) -> Unit,
-    onReset: () -> Unit
+    onReset: () -> Unit,
+    defaultSort: SortState = SortState(),
+    sortFields: List<SortField> = SortField.collectionFields
 ) {
     var currentSort by remember(sortState, hasPlayCounts) { mutableStateOf(sortState) }
 
@@ -78,7 +82,7 @@ fun SortBottomSheet(
                     color = SongTheme.colors.primary,
                     modifier = Modifier.clickable {
                         onReset()
-                        currentSort = SortState(SortField.CONSTANT, SortDirection.DESC)
+                        currentSort = defaultSort
                     }
                 )
             }
@@ -120,14 +124,16 @@ fun SortBottomSheet(
             // Sort Options List
             Column(
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(SongTheme.colors.bgCard)
                     .border(1.dp, SongTheme.colors.border, RoundedCornerShape(12.dp))
+                    .verticalScroll(rememberScrollState())
                     .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                SortField.entries.filter { hasPlayCounts || it != SortField.PLAY_COUNT }.forEach { field ->
+                sortFields.filter { hasPlayCounts || it != SortField.PLAY_COUNT }.forEach { field ->
                     val isSelected = currentSort.field == field
                     Row(
                         modifier = Modifier

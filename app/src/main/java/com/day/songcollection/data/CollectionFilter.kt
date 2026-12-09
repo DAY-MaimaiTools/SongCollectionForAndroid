@@ -58,19 +58,34 @@ fun filterCollection(
         val constant = if (fitConstant) (chart?.fitConstant ?: 0.0) else (chart?.officialConstant ?: 0.0)
         constant in filter.minConstant.toDouble()..filter.maxConstant.toDouble()
     }
+    return sortSongs(list, sort)
+}
+
+internal fun sortSongs(
+    songs: List<Song>,
+    sort: SortState,
+    chartForSort: (Song) -> Chart? = ::chartOf,
+    scoreForSort: (Song) -> UserScore? = Song::userScore
+): List<Song> {
+    val descending = sort.direction == SortDirection.DESC
     fun <T : Comparable<T>> ordered(sel: (Song) -> T) =
-        if (sort.direction == SortDirection.DESC) list.sortedByDescending(sel) else list.sortedBy(sel)
+        if (descending) songs.sortedByDescending(sel) else songs.sortedBy(sel)
     return when (sort.field) {
-        SortField.CONSTANT -> ordered { chartOf(it)?.officialConstant ?: 0.0 }
-        SortField.FIT_CONSTANT -> ordered { chartOf(it)?.fitConstant ?: 0.0 }
-        SortField.FIT_DELTA -> ordered { abs(chartOf(it)?.fitDelta ?: 0.0) }
-        SortField.ACHIEVEMENT -> ordered { it.userScore?.achievement ?: 0.0 }
-        SortField.DX_SCORE -> ordered { dxScoreRadioOf(it) }
+        SortField.RECOMMENDED -> if (descending) songs else songs.reversed()
+        SortField.ID -> ordered { it.id.toIntOrNull() ?: 0 }
+        SortField.CONSTANT -> ordered { chartForSort(it)?.officialConstant ?: 0.0 }
+        SortField.FIT_CONSTANT -> ordered { chartForSort(it)?.fitConstant ?: 0.0 }
+        SortField.FIT_DELTA -> ordered { abs(chartForSort(it)?.fitDelta ?: 0.0) }
+        SortField.ACHIEVEMENT -> ordered { scoreForSort(it)?.achievement ?: 0.0 }
+        SortField.DX_SCORE -> ordered { song ->
+            val score = scoreForSort(song)
+            dxScoreRadio(score?.dxScore ?: 0, (chartForSort(song)?.notes?.totalNotes ?: 0) * 3)
+        }
         SortField.PLAY_COUNT -> {
-            val knownFirst = compareBy<Song> { it.userScore?.playCount == null }
-            list.sortedWith(
-                if (sort.direction == SortDirection.DESC) knownFirst.thenByDescending { it.userScore?.playCount }
-                else knownFirst.thenBy { it.userScore?.playCount }
+            val knownFirst = compareBy<Song> { scoreForSort(it)?.playCount == null }
+            songs.sortedWith(
+                if (descending) knownFirst.thenByDescending { scoreForSort(it)?.playCount }
+                else knownFirst.thenBy { scoreForSort(it)?.playCount }
             )
         }
         SortField.TITLE -> ordered { it.title }
@@ -80,9 +95,4 @@ fun filterCollection(
 private fun chartOf(song: Song): Chart? {
     val score = song.userScore
     return if (score != null) song.chart(score.chartType, score.difficulty) else song.charts.firstOrNull()
-}
-
-private fun dxScoreRadioOf(song: Song): Double {
-    val score = song.userScore ?: return 0.0
-    return dxScoreRadio(score.dxScore, (chartOf(song)?.notes?.totalNotes ?: 0) * 3)
 }
