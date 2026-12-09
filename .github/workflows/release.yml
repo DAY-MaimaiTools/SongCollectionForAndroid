@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
@@ -67,9 +67,7 @@ jobs:
           java-version: '17'
 
       - name: Build release APK
-        run: |
-          sdkmanager 'platforms;android-35' "build-tools;$BUILD_TOOLS_VERSION"
-          bash ./gradlew --no-daemon :app:assembleRelease
+        run: bash ./gradlew --no-daemon :app:assembleRelease
 
       - name: Sign and verify APK
         env:
