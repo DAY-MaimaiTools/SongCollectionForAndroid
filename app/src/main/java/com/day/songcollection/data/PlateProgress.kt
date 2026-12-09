@@ -209,6 +209,7 @@ object PlateProgressCalculator {
         PlateVersionOption("双", "双/宴", "舞萌DX2024", 24000, 25000, isDx = true, withReMaster = false),
         PlateVersionOption("镜", "镜", "舞萌DX2025", 25000, 25500, isDx = true, withReMaster = false),
         PlateVersionOption("彩", "彩", "舞萌DX2026", 25500, 26000, isDx = true, withReMaster = false),
+        PlateVersionOption("圆", "圆/丸", "舞萌DX2027", 26000, 26500, isDx = true, withReMaster = false),
         PlateVersionOption("舞", "舞代", "maimai ~ FiNALE", 10000, 20000, isDx = false, withReMaster = true)
     )
 

@@ -145,5 +145,12 @@
         "label_full": "舞萌DX2026",
         "alias": "彩 2026 PRISMPLUS",
         "version_id": 25500
+    },
+    {
+        "icon": "",
+        "id": "舞萌DX2027",
+        "label_full": "舞萌DX2027",
+        "alias": "圆 丸 2027 Circle",
+        "version_id": 26000
     }
 ]

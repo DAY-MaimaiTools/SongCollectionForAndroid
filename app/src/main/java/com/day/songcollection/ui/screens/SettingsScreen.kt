@@ -169,7 +169,7 @@ fun SettingsScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "SongCollections for Android · v0.2.4",
+                    text = "SongCollections for Android · v0.2.5",
                     fontSize = 10.sp,
                     color = SongTheme.colors.textSubtle
                 )
