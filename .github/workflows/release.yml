@@ -75,15 +75,15 @@ jobs:
 
       - name: Sign and verify APK
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_PROJECT_KEYSTORE_BASE64: ${{ secrets.ANDROID_PROJECT_KEYSTORE_BASE64 }}
+          ANDROID_PROJECT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_PROJECT_KEYSTORE_PASSWORD }}
         run: |
-          : "${ANDROID_KEYSTORE_BASE64:?Set the ANDROID_KEYSTORE_BASE64 repository secret}"
-          : "${ANDROID_KEYSTORE_PASSWORD:?Set the ANDROID_KEYSTORE_PASSWORD repository secret}"
+          : "${ANDROID_PROJECT_KEYSTORE_BASE64:?Set the ANDROID_PROJECT_KEYSTORE_BASE64 repository secret}"
+          : "${ANDROID_PROJECT_KEYSTORE_PASSWORD:?Set the ANDROID_PROJECT_KEYSTORE_PASSWORD repository secret}"
           umask 077
           keystore=$(mktemp)
           trap 'rm -f "$keystore"' EXIT
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          printf '%s' "$ANDROID_PROJECT_KEYSTORE_BASE64" | base64 --decode > "$keystore"
 
           build_tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
           unsigned=app/build/outputs/apk/release/app-release-unsigned.apk
@@ -96,9 +96,15 @@ jobs:
           fi
 
           "$build_tools/zipalign" -P 16 -f 4 "$unsigned" "$aligned"
-          "$build_tools/apksigner" sign --ks "$keystore" --ks-key-alias songcollection \
-            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --out "$apk" "$aligned"
-          "$build_tools/apksigner" verify --print-certs "$apk"
+          "$build_tools/apksigner" sign --ks "$keystore" --ks-type PKCS12 --ks-key-alias maimai \
+            --ks-pass env:ANDROID_PROJECT_KEYSTORE_PASSWORD --out "$apk" "$aligned"
+          signer=$("$build_tools/apksigner" verify --print-certs "$apk")
+          printf '%s\n' "$signer"
+          expected='ca5f0e2db1df02d68e6276136891843af2a03ede992bb96d7c00a10bea847260'
+          if ! grep -Fxq "Signer #1 certificate SHA-256 digest: $expected" <<< "$signer"; then
+            echo 'The APK certificate does not match the existing SongCollection signing certificate.' >&2
+            exit 1
+          fi
 
       - name: Publish GitHub Release
         env:
