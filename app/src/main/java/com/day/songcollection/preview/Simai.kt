@@ -5,6 +5,7 @@ internal data class Track(val legs: List<Leg>, val start: Double, val end: Doubl
 internal data class PreviewNote(
     val time: Double, val end: Double, val key: Int, val region: Char?, val flags: String,
     val simultaneous: Boolean, val tracks: List<Track>, val speed: Double,
+    val simultaneousSlide: Boolean = false,
 )
 
 internal object Simai {
@@ -48,6 +49,7 @@ internal object Simai {
                 val token = group.removePrefix("`"); val at = time + if (group.startsWith('`')) 1 else 0
                 if (token.all { it in '1'..'8' }) token.map { it.toString() to at } else listOf(token to at)
             }
+            val cellStart = notes.size
             for ((token, at) in tokens) {
                 val pathAt = segment.find(token)?.range?.first ?: token.length
                 val head = button.matchEntire(token.take(pathAt)) ?: error("无法解析音符：$token")
@@ -56,7 +58,8 @@ internal object Simai {
                 val flags = head.groupValues[3] + head.groupValues[5]
                 val hold = head.groups[4]?.let { timing(it.value, beat).second } ?: 0.0
                 val tracks = mutableListOf<Track>()
-                for (branch in token.drop(pathAt).split('*').filter(String::isNotEmpty)) {
+                val branches = token.drop(pathAt).split('*').filter(String::isNotEmpty)
+                for (branch in branches) {
                     var from = key
                     var cursor = at
                     var pending = mutableListOf<Leg>()
@@ -75,7 +78,12 @@ internal object Simai {
                         }
                     }
                 }
-                notes += PreviewNote(at, maxOf(at + hold, tracks.maxOfOrNull { it.end } ?: at), key, region, flags, tokens.size > 1, tracks, speed)
+                notes += PreviewNote(at, maxOf(at + hold, tracks.maxOfOrNull { it.end } ?: at), key, region, flags,
+                    tokens.size > 1, tracks, speed, simultaneousSlide = branches.size > 1)
+            }
+            val cellSlides = (cellStart until notes.size).filter { notes[it].time == time && notes[it].tracks.isNotEmpty() }
+            if (cellSlides.size > 1) {
+                for (index in cellSlides) notes[index] = notes[index].copy(simultaneousSlide = true)
             }
             time += beat * 4 / divisor
         }

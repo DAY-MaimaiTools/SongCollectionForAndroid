@@ -183,4 +183,15 @@ class SimaiTest {
         assertEquals(3, note.tracks.last().legs.single().via)
         assertTrue(note.tracks.last().isBreak)
     }
+
+    @Test fun slideTrackColorsDistinguishTapsBreakHeadsAndSimultaneousSlides() {
+        val slides = Simai.parse("(120)1/6b-2[8:1],2/5v2[4:1],1-4[4:1]/2-5[4:1]b,3-6[4:1]*-7[4:1],4-7[4:1]/`5-8[4:1],E", null)
+            .filter { it.tracks.isNotEmpty() }
+
+        assertEquals(listOf(false, false, true, true, true, false, false), slides.map { it.simultaneousSlide })
+        assertTrue(slides[0].simultaneous)
+        assertTrue('b' in slides[0].flags)
+        assertFalse(slides[0].tracks.single().isBreak)
+        assertTrue(slides[3].tracks.single().isBreak)
+    }
 }

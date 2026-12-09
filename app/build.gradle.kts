@@ -71,7 +71,7 @@ android {
         applicationId = "com.day.songcollection"
         minSdk = 30
         targetSdk = 35
-        versionCode = 14
+        versionCode = 15
         versionName = "0.2.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

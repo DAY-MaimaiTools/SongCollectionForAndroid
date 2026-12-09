@@ -204,7 +204,7 @@ internal class ChartStage(
         val progress = ((t - track.start) / (track.end - track.start).coerceAtLeast(1.0)).coerceIn(0.0, 1.0)
         val total = track.legs.sumOf { assets.geometry.points(it).size / 2 - 1 }
         var cursor = progress * total
-        val color = if (track.isBreak) ORANGE else if (note.simultaneous) GOLD else BLUE
+        val color = if (track.isBreak) ORANGE else if (note.simultaneousSlide) GOLD else BLUE
         for (leg in track.legs) {
             val xy = assets.geometry.points(leg); val count = xy.size / 2 - 1
             if (cursor < count || cursor == count.toDouble() && leg === track.legs.last()) {

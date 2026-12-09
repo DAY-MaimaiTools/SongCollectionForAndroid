@@ -181,9 +181,11 @@ private fun Playback(assets: PreviewAssets, onError: (String) -> Unit) {
                 stage.settings = options.display
                 stage.slideDelayStep = options.slideDelayStep
                 val preview = drag
+                val running = playing && preview == null
+                val stillPosition = preview ?: if (!running) position else null
                 val end = duration.toDouble()
-                stage.clock = { frame -> preview?.toDouble() ?: clock.at(frame).coerceIn(0.0, end) }
-                stage.running = playing && preview == null
+                stage.clock = { frame -> stillPosition?.toDouble() ?: clock.at(frame).coerceIn(0.0, end) }
+                stage.running = running
                 stage.requestFrame()
             }
         )
