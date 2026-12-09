@@ -10,7 +10,7 @@ import kotlin.math.*
 
 internal data class StageDisplay(val mirror: Int = 0, val judgment: Int = 2, val effects: Boolean = true,
     val rotation: Boolean = true, val pink: Boolean = false, val highlight: Boolean = false,
-    val fireworks: Boolean = true, val fps: Int = 0, val quality: Int = 1, val showFps: Boolean = false)
+    val fireworks: Boolean = true, val fps: Int = 0, val showFps: Boolean = false)
 
 // Web engine: the displayed speed is converted to hiSpeed before dividing the 2250 ms window.
 internal fun approachMs(scrollSpeed: Float, localSpeed: Double): Double {
@@ -43,24 +43,13 @@ internal class ChartStage(
     var settings = StageDisplay()
         set(value) {
             val rateChanged = field.fps != value.fps
-            val resize = field.quality != value.quality
-            if (resize || rateChanged || field.showFps != value.showFps) resetFpsSample()
+            if (rateChanged || field.showFps != value.showFps) resetFpsSample()
             field = value
             if (rateChanged) {
                 due = 0L
                 updateFrameRate()
             }
-            if (resize) resizeBuffer()
         }
-    private fun resizeBuffer() {
-        if (width <= 0 || height <= 0) return
-        val scale = when(settings.quality) { 0 -> .65f; 1 -> .85f; else -> 1f }
-        holder.setFixedSize((width*scale).roundToInt().coerceAtLeast(1), (height*scale).roundToInt().coerceAtLeast(1))
-    }
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        resizeBuffer()
-    }
     private fun updateFrameRate() {
         val target = surface ?: return
         val screen = display ?: return

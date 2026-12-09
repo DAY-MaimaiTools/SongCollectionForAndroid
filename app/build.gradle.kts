@@ -71,8 +71,8 @@ android {
         applicationId = "com.day.songcollection"
         minSdk = 30
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.2.5"
+        versionCode = 14
+        versionName = "0.2.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "LXNS_OAUTH_CLIENT_ID", "\"08e4d67d-55ca-446e-b510-21e629e2a0be\"")

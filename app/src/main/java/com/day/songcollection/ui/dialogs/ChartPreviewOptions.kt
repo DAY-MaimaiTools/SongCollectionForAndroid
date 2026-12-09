@@ -34,14 +34,14 @@ internal class PreviewOptions(private val prefs: SharedPreferences) {
         judgment = prefs.getInt("judgment",2), effects = prefs.getBoolean("effects",true),
         rotation = prefs.getBoolean("rotation",true), pink = prefs.getBoolean("pink",false),
         highlight = prefs.getBoolean("highlight",false), fireworks = prefs.getBoolean("fireworks",true),
-        fps = prefs.getInt("fps",0), quality = prefs.getInt("quality",1),
+        fps = prefs.getInt("fps",0),
         showFps = prefs.getBoolean("showFps", false)
     )); private set
     private fun save(value: StageDisplay) {
         display = value
         with(value) { prefs.edit().putInt("mirrorMode",mirror).putInt("judgment",judgment).putBoolean("effects",effects)
             .putBoolean("rotation",rotation).putBoolean("pink",pink).putBoolean("highlight",highlight)
-            .putBoolean("fireworks",fireworks).putInt("fps",fps).putInt("quality",quality)
+            .putBoolean("fireworks",fireworks).putInt("fps",fps)
             .putBoolean("showFps", showFps).apply() }
     }
     var music by mutableFloatStateOf(prefs.getFloat("music", .8f)); private set
@@ -72,7 +72,6 @@ internal class PreviewOptions(private val prefs: SharedPreferences) {
         Toggle("显示实际帧率", display.showFps) { save(display.copy(showFps = it)) }
         val rates = listOf(0,120,60)
         Mode("帧率限制",listOf("不限制","120 FPS","60 FPS"),rates.indexOf(display.fps)) { save(display.copy(fps=rates[it])) }
-        Mode("预览画质",listOf("流畅","均衡","高画质"),display.quality) { save(display.copy(quality=it)) }
     }
 
     @Composable
