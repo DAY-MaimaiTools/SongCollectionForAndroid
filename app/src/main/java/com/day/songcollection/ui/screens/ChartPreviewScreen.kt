@@ -82,7 +82,7 @@ private fun Playback(assets: PreviewAssets, onError: (String) -> Unit) {
     var playing by remember { mutableStateOf(false) }; var drag by remember { mutableStateOf<Int?>(null) }
     var startMs by remember { mutableIntStateOf(0) }; var speed by remember { mutableFloatStateOf(1f) }
     val clock = remember { PreviewClock() }
-    fun playbackMs() = clock.at(System.nanoTime()).toInt().coerceIn(0, duration)
+    fun playbackMs(frame: Long) = clock.at(frame).toInt().coerceIn(0, duration)
     LaunchedEffect(assets) {
         try {
             PreviewAudio.useAudio(context, assets.music, assets.events) { audio ->
@@ -97,7 +97,7 @@ private fun Playback(assets: PreviewAssets, onError: (String) -> Unit) {
         catch (e: Exception) { onError("无法准备预览音频：${e.localizedMessage}") }
     }
     fun pause() {
-        track?.let { it.pause(); position = (startMs + (source?.elapsedMs(it) ?: 0)).coerceIn(0, duration) }
+        track?.let { it.pause(); position = playbackMs(System.nanoTime()) }
         playing = false; clock.reset(position)
     }
     DisposableEffect(owner) {
@@ -132,7 +132,9 @@ private fun Playback(assets: PreviewAssets, onError: (String) -> Unit) {
                 output.playbackParams = output.playbackParams.setSpeed(speed)
                 output.play()
                 audio.stream(output, base)
-                playing = false; position = duration; clock.reset(position)
+                if (playing && track === output) {
+                    playing = false; position = duration; clock.reset(position)
+                }
             } finally {
                 if (track === output) track = null
                 output.pause(); output.flush(); output.release()
@@ -142,12 +144,20 @@ private fun Playback(assets: PreviewAssets, onError: (String) -> Unit) {
     }
     LaunchedEffect(track, playing, seekVersion) {
         val output = track ?: return@LaunchedEffect
-        var previous = startMs
+        val audio = source ?: return@LaunchedEffect
+        val base = startMs
+        var nextCheck = 0L
+        var head = base
         while (playing && output === track) {
-            val ms = (startMs + (source?.elapsedMs(output) ?: 0)).coerceIn(0, duration)
-            clock.sync(ms, System.nanoTime(), if (ms == previous) 0f else speed)
-            previous = ms; position = ms
-            delay(50)
+            val now = System.nanoTime()
+            if (now >= nextCheck) {
+                val ms = (base + audio.elapsedMs(output)).coerceIn(0, duration)
+                clock.sync(ms, now, speed)
+                nextCheck = now + if (ms > head) 200_000_000L else 16_000_000L
+                head = ms
+            }
+            position = playbackMs(now)
+            delay(if (head == base) 16L else 50L)
         }
     }
     fun seek(target: Int) {
@@ -179,7 +189,10 @@ private fun Playback(assets: PreviewAssets, onError: (String) -> Unit) {
         }) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "暂停" else "播放") }
         Text("${clockText(drag ?: position)} / ${clockText(duration)}", modifier = Modifier.weight(1f))
         PlaybackSpeedMenu(speed) { selectedSpeed ->
-            if (playing) track?.let { it.playbackParams = it.playbackParams.setSpeed(selectedSpeed) }
+            if (playing) track?.let {
+                it.playbackParams = it.playbackParams.setSpeed(selectedSpeed)
+                clock.changeSpeed(System.nanoTime(), selectedSpeed)
+            }
             speed = selectedSpeed
         }
     }

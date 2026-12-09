@@ -113,7 +113,7 @@ private fun Volume(label: String, value: Float, onChange: (Float) -> Unit, onFin
 }
 
 @Composable
-internal fun SimaiLines(lines: List<Simai.Line>, position: Int, playing: Boolean, clock: () -> Int, seek: (Int) -> Unit) {
+internal fun SimaiLines(lines: List<Simai.Line>, position: Int, playing: Boolean, clock: (Long) -> Int, seek: (Int) -> Unit) {
     val state = rememberLazyListState()
     var follow by remember { mutableStateOf(true) }
     val currentClock by rememberUpdatedState(clock)
@@ -124,7 +124,7 @@ internal fun SimaiLines(lines: List<Simai.Line>, position: Int, playing: Boolean
     }
     var active by remember(lines) { mutableStateOf(location(position)) }
     LaunchedEffect(lines, playing, if (playing) null else position) {
-        if (playing) while (true) withFrameNanos { active = location(currentClock()) }
+        if (playing) while (true) withFrameNanos { frame -> active = location(currentClock(frame)) }
         else active = location(position)
     }
     LaunchedEffect(state) {

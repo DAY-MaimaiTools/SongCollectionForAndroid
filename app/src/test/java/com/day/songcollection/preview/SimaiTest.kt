@@ -4,6 +4,111 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SimaiTest {
+    @Test fun everyPlaybackSpeedAdvancesEachFrameAcrossRepeatedHeadSamples() {
+        for (speed in listOf(.5f, .75f, 1f, 1.25f, 1.5f)) {
+            val clock = PreviewClock()
+            clock.reset(0, 0L)
+            clock.sync(0, 50_000_000L, speed)
+            assertEquals(0.0, clock.at(95_000_000L), 0.0)
+            clock.sync((100 * speed).toInt(), 100_000_000L, speed)
+            var previous = clock.at(100_000_000L)
+            for (wallMs in 110..2000 step 10) {
+                if (wallMs % 50 == 0) {
+                    val headMs = (wallMs / 100 * 100 * speed).toInt()
+                    // Poll shortly after vsync but before its frame is drawn.
+                    clock.sync(headMs, wallMs * 1_000_000L + 3_000_000L, speed)
+                }
+                val frame = clock.at(wallMs * 1_000_000L)
+                assertEquals(10.0 * speed, frame - previous, .001)
+                previous = frame
+            }
+            assertEquals(2000.0 * speed, previous, 4.0)
+        }
+    }
+
+    @Test fun stalledAudioHasBoundedDriftAndResumesWithoutRewinding() {
+        val clock = PreviewClock()
+        clock.reset(500, 0L)
+        clock.sync(525, 50_000_000L, .5f)
+        for (ms in 100..1000 step 50) clock.sync(525, ms * 1_000_000L, .5f)
+        val stalled = clock.at(1_000_000_000L)
+        assertTrue(stalled in 525.0..650.0)
+        assertEquals(stalled, clock.at(1_500_000_000L), 0.0)
+        clock.sync(550, 1_500_000_000L, .5f)
+        assertEquals(stalled, clock.at(1_500_000_000L), 0.0)
+        assertTrue(clock.at(1_516_000_000L) > stalled)
+        clock.reset(100, 1_520_000_000L)
+        assertEquals(100.0, clock.at(1_800_000_000L), 0.0)
+    }
+
+    @Test fun speedChangeBetweenHeadUpdatesKeepsTheCurrentPosition() {
+        val clock = PreviewClock()
+        clock.reset(100, 0L, 1f)
+        clock.sync(150, 50_000_000L, 1f)
+        clock.changeSpeed(100_000_000L, .5f)
+        assertEquals(195.0, clock.at(95_000_000L), .001)
+        assertEquals(200.0, clock.at(100_000_000L), .001)
+        assertEquals(225.0, clock.at(150_000_000L), .001)
+    }
+
+    @Test fun healthyPlaybackKeepsNominalSpeedAcrossDelayedAndNoisyPolls() {
+        for (speed in listOf(.5f, .75f, 1f, 1.25f, 1.5f)) {
+            val clock = PreviewClock()
+            clock.reset(0, 0, speed)
+            for (tick in 1..1200) {
+                val wallMs = tick * 200
+                val now = wallMs * 1_000_000L
+                // Skip two polls every ten seconds. Other samples include isolated outliers.
+                if (tick % 50 !in 20..21) {
+                    val lag = if (tick % 10 == 0) 90 else tick % 30
+                    clock.sync(((wallMs - lag) * speed).toInt(), now, speed)
+                }
+                assertEquals((wallMs + 16.0) * speed, clock.at(now + 16_000_000L), .001)
+            }
+        }
+    }
+
+    @Test fun sustainedDriftInEitherDirectionIsCorrectedWithoutAPositionJump() {
+        for (offset in listOf(-100, 100)) {
+            val clock = PreviewClock()
+            clock.reset(0, 0, 1f)
+            for (tick in 1..20) {
+                val wallMs = tick * 200
+                val now = wallMs * 1_000_000L
+                val before = clock.at(now)
+                clock.sync(wallMs + offset, now, 1f)
+                assertEquals(before, clock.at(now), .001)
+                val step = clock.at(now + 10_000_000L) - before
+                if (tick < 3) assertEquals(10.0, step, .001)
+                if (tick == 3) assertTrue((step - 10.0) * offset > 0)
+                assertTrue(step in 9.39..10.61)
+            }
+            assertEquals(4000.0 + offset, clock.at(4_000_000_000L), 40.0)
+        }
+    }
+
+    @Test fun seekingBackAndChangingSpeedWhileWaitingForAudioKeepsTheSeekTarget() {
+        val clock = PreviewClock()
+        clock.reset(9000, 0, 1f)
+        clock.reset(300, 200_000_000L)
+        clock.changeSpeed(220_000_000L, 1.5f)
+        clock.sync(300, 240_000_000L, 1.5f)
+        assertEquals(300.0, clock.at(260_000_000L), 0.0)
+        clock.sync(315, 280_000_000L, 1.5f)
+        assertEquals(345.0, clock.at(300_000_000L), .001)
+    }
+
+    @Test fun cappedRendererSkipsMissedDeadlinesWithoutABurst() {
+        for (fps in listOf(60, 120)) {
+            val interval = 1_000_000_000L / fps
+            val due = 1_000_000_000L
+            for (missed in listOf(1, 2, 5)) {
+                val late = due + missed * interval - 100_000L
+                assertEquals(due + (missed + 1) * interval, nextFrameDeadline(late, due, interval))
+            }
+        }
+    }
+
     @Test fun frameTimeRemainsContinuousAcrossCoarsePlayerSamples() {
         val clock = PreviewClock()
         clock.reset(0, 0, 1f)

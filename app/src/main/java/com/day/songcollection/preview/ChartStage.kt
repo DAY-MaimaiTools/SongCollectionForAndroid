@@ -17,6 +17,15 @@ internal fun approachMs(scrollSpeed: Float, localSpeed: Double): Double {
     return 2250.0 / (scrollSpeed * ((2.0 / 3) * .9)) / multiplier
 }
 
+private const val FRAME_TOLERANCE_NS = 500_000L
+
+internal fun nextFrameDeadline(frame: Long, due: Long, interval: Long): Long {
+    if (interval == 0L) return 0L
+    val elapsed = frame + FRAME_TOLERANCE_NS - due
+    if (due == 0L || elapsed < 0L) return frame + interval
+    return due + (elapsed / interval + 1) * interval
+}
+
 internal class ChartStage(context: Context, private val assets: PreviewAssets) : TextureView(context), TextureView.SurfaceTextureListener, Choreographer.FrameCallback {
     private val frames = Choreographer.getInstance()
     private var surface: Surface? = null
@@ -24,7 +33,12 @@ internal class ChartStage(context: Context, private val assets: PreviewAssets) :
     private var due = 0L
     init { surfaceTextureListener = this }
     var settings = StageDisplay()
-        set(value) { val resize = field.quality != value.quality; field = value; if (resize) resizeBuffer() }
+        set(value) {
+            if (field.fps != value.fps) due = 0L
+            val resize = field.quality != value.quality
+            field = value
+            if (resize) resizeBuffer()
+        }
     private fun resizeBuffer() {
         val scale = when(settings.quality) { 0 -> .65f; 1 -> .85f; else -> 1f }
         surfaceTexture?.setDefaultBufferSize((width*scale).roundToInt().coerceAtLeast(1), (height*scale).roundToInt().coerceAtLeast(1))
@@ -39,11 +53,11 @@ internal class ChartStage(context: Context, private val assets: PreviewAssets) :
     override fun doFrame(frameTimeNanos: Long) {
         posted = false
         val target = surface ?: return
-        if (!running || settings.fps == 0 || frameTimeNanos + 500_000 >= due) {
+        if (!running || settings.fps == 0 || frameTimeNanos + FRAME_TOLERANCE_NS >= due) {
             val c = target.lockHardwareCanvas()
             try { drawStage(c, clock(frameTimeNanos)) } finally { target.unlockCanvasAndPost(c) }
             val interval = if (settings.fps > 0) 1_000_000_000L/settings.fps else 0L
-            due = if (due in (frameTimeNanos-interval)..(frameTimeNanos+500_000)) due+interval else frameTimeNanos+interval
+            due = nextFrameDeadline(frameTimeNanos, due, interval)
         }
         if (running) requestFrame()
     }
