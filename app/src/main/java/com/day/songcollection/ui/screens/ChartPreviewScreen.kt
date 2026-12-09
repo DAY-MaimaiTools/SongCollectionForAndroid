@@ -167,14 +167,37 @@ private fun Playback(assets: PreviewAssets, onError: (String) -> Unit) {
         track?.pause(); track = null
         clock.reset(ms); startMs = ms; position = ms; seekVersion++
     }
-    AndroidView(factory = { ChartStage(it, assets) }, modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).aspectRatio(1f).clipToBounds(), update = { stage ->
-        stage.scrollSpeed = options.scroll; stage.settings = options.display
-        stage.slideDelayStep = options.slideDelayStep
-        val preview = drag
-        val end = duration.toDouble()
-        stage.clock = { frame -> preview?.toDouble() ?: clock.at(frame).coerceIn(0.0, end) }
-        stage.running = playing && preview == null; stage.requestFrame()
-    })
+    var renderedFps by remember { mutableStateOf<Int?>(null) }
+    Box(
+        Modifier.fillMaxWidth().wrapContentWidth()
+            .sizeIn(maxWidth = 420.dp, maxHeight = 420.dp)
+            .aspectRatio(1f).clipToBounds()
+    ) {
+        AndroidView(
+            factory = { ChartStage(it, assets) { fps -> renderedFps = fps } },
+            modifier = Modifier.matchParentSize(),
+            update = { stage ->
+                stage.scrollSpeed = options.scroll
+                stage.settings = options.display
+                stage.slideDelayStep = options.slideDelayStep
+                val preview = drag
+                val end = duration.toDouble()
+                stage.clock = { frame -> preview?.toDouble() ?: clock.at(frame).coerceIn(0.0, end) }
+                stage.running = playing && preview == null
+                stage.requestFrame()
+            }
+        )
+        if (options.display.showFps) {
+            Text(
+                text = "${renderedFps?.toString() ?: "—"} FPS",
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                    .background(Color.Black.copy(alpha = .75f), MaterialTheme.shapes.small)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                color = Color.White,
+                style = MaterialTheme.typography.labelMedium
+            )
+        }
+    }
     if (duration <= 0) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CircularProgressIndicator(Modifier.size(24.dp)); Text("正在准备播放音频…")

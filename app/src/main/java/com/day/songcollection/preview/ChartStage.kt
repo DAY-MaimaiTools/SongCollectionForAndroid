@@ -9,7 +9,7 @@ import kotlin.math.*
 
 internal data class StageDisplay(val mirror: Int = 0, val judgment: Int = 2, val effects: Boolean = true,
     val rotation: Boolean = true, val pink: Boolean = false, val highlight: Boolean = false,
-    val fireworks: Boolean = true, val fps: Int = 0, val quality: Int = 1)
+    val fireworks: Boolean = true, val fps: Int = 0, val quality: Int = 1, val showFps: Boolean = false)
 
 // Web engine: the displayed speed is converted to hiSpeed before dividing the 2250 ms window.
 internal fun approachMs(scrollSpeed: Float, localSpeed: Double): Double {
@@ -18,6 +18,7 @@ internal fun approachMs(scrollSpeed: Float, localSpeed: Double): Double {
 }
 
 private const val FRAME_TOLERANCE_NS = 500_000L
+private const val FPS_SAMPLE_NS = 1_000_000_000L
 
 internal fun nextFrameDeadline(frame: Long, due: Long, interval: Long): Long {
     if (interval == 0L) return 0L
@@ -26,16 +27,23 @@ internal fun nextFrameDeadline(frame: Long, due: Long, interval: Long): Long {
     return due + (elapsed / interval + 1) * interval
 }
 
-internal class ChartStage(context: Context, private val assets: PreviewAssets) : TextureView(context), TextureView.SurfaceTextureListener, Choreographer.FrameCallback {
+internal class ChartStage(
+    context: Context,
+    private val assets: PreviewAssets,
+    private val onRenderedFps: (Int?) -> Unit
+) : TextureView(context), TextureView.SurfaceTextureListener, Choreographer.FrameCallback {
     private val frames = Choreographer.getInstance()
     private var surface: Surface? = null
     private var posted = false
     private var due = 0L
+    private var fpsSampleStart = 0L
+    private var renderedFrames = 0
     init { surfaceTextureListener = this }
     var settings = StageDisplay()
         set(value) {
             if (field.fps != value.fps) due = 0L
             val resize = field.quality != value.quality
+            if (resize || field.fps != value.fps || field.showFps != value.showFps) resetFpsSample()
             field = value
             if (resize) resizeBuffer()
         }
@@ -46,8 +54,28 @@ internal class ChartStage(context: Context, private val assets: PreviewAssets) :
     fun requestFrame() { if (!posted && surface != null) { posted = true; frames.postFrameCallback(this) } }
     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, w: Int, h: Int) { resizeBuffer(); surface = Surface(texture); requestFrame() }
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, w: Int, h: Int) { resizeBuffer(); requestFrame() }
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
+        if (!running || !settings.showFps) return
+        val now = System.nanoTime()
+        if (fpsSampleStart == 0L) {
+            fpsSampleStart = now
+            return
+        }
+        renderedFrames++
+        val elapsed = now - fpsSampleStart
+        if (elapsed >= FPS_SAMPLE_NS) {
+            onRenderedFps((renderedFrames * FPS_SAMPLE_NS.toDouble() / elapsed).roundToInt())
+            fpsSampleStart = now
+            renderedFrames = 0
+        }
+    }
+    private fun resetFpsSample() {
+        fpsSampleStart = 0L
+        renderedFrames = 0
+        onRenderedFps(null)
+    }
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+        resetFpsSample()
         frames.removeFrameCallback(this); posted = false; surface?.release(); surface = null; return true
     }
     override fun doFrame(frameTimeNanos: Long) {
@@ -65,6 +93,10 @@ internal class ChartStage(context: Context, private val assets: PreviewAssets) :
     var slideDelayStep = 0
     var clock: (Long) -> Double = { 0.0 }
     var running = false
+        set(value) {
+            if (field != value) resetFpsSample()
+            field = value
+        }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val path = Path()
     private val materials = NoteMaterials(resources)
