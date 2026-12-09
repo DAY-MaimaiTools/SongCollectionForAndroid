@@ -21,6 +21,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.day.songcollection.BuildConfig
 import com.day.songcollection.model.DataSourceItem
 import com.day.songcollection.model.SourceStatus
 import com.day.songcollection.preview.PreviewCacheUsage
@@ -169,7 +170,7 @@ fun SettingsScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "SongCollections for Android · v0.2.5",
+                    text = "SongCollections for Android · v${BuildConfig.VERSION_NAME}",
                     fontSize = 10.sp,
                     color = SongTheme.colors.textSubtle
                 )
