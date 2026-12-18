@@ -124,7 +124,11 @@ fun SettingsScreen(
                 )
 
                 dataSources.forEach { item ->
-                    val syncing = item.id == "usagi_meta" && uiState.syncingCatalog
+                    val syncing = when (item.id) {
+                        "usagi_meta" -> uiState.syncingCatalog
+                        "dxrating_tags" -> uiState.syncingTags
+                        else -> false
+                    }
                     DataSourceCard(
                         item = item,
                         onAction = { viewModel.syncDataSource(item, onMessage) },

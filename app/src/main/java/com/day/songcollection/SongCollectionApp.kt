@@ -2,8 +2,10 @@ package com.day.songcollection
 
 import android.app.Application
 import com.day.songcollection.data.AppPreferences
+import com.day.songcollection.data.AssetDataManager
 import com.day.songcollection.data.ChartStatsRepository
 import com.day.songcollection.data.CollectionRepository
+import com.day.songcollection.data.DxRatingTagRepository
 import com.day.songcollection.data.LocalJsonStore
 import com.day.songcollection.data.LxnsOAuthService
 import com.day.songcollection.data.ScoreRepository
@@ -12,6 +14,8 @@ import com.day.songcollection.data.SongCatalogUpdate
 import com.day.songcollection.data.SongRepository
 import com.day.songcollection.search.LuceneSongSearcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.io.File
 
@@ -33,6 +37,8 @@ class SongCollectionApp : Application() {
     lateinit var searcher: LuceneSongSearcher
         private set
     lateinit var catalogStore: SongCatalogStore
+        private set
+    lateinit var tagRepository: DxRatingTagRepository
         private set
 
     override fun onCreate() {
@@ -63,6 +69,7 @@ class SongCollectionApp : Application() {
                 songDataVersion = { songRepository.version }
             )
             searcher.ensureReady(songRepository.getAllSongs(), songRepository.version)
+            tagRepository = DxRatingTagRepository(jsonStore) { AssetDataManager.loadTagIndex(this@SongCollectionApp) }
             catalogStore = SongCatalogStore(
                 context = this@SongCollectionApp,
                 songRepository = songRepository,
@@ -71,6 +78,7 @@ class SongCollectionApp : Application() {
             )
             catalogStore.rebuildCatalogUi()
         }
+        CoroutineScope(Dispatchers.IO).launch { tagRepository.refresh() }
     }
 
     suspend fun updateCatalog(): Result<SongCatalogUpdate> {

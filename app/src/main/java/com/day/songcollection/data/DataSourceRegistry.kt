@@ -52,7 +52,8 @@ object DataSourceRegistry {
 
     fun buildSongSources(
         songRepository: SongRepository?,
-        chartStatsRepository: ChartStatsRepository?
+        chartStatsRepository: ChartStatsRepository?,
+        tagRepository: DxRatingTagRepository? = null
     ): List<DataSourceItem> {
         val catalog = songRepository?.catalogInfo
         val hasFit = chartStatsRepository?.hasData == true
@@ -80,6 +81,19 @@ object DataSourceRegistry {
                     "🕒 尚未同步"
                 },
                 actionText = "同步拟合"
+            ),
+            DataSourceItem(
+                id = "dxrating_tags",
+                name = "铺面标签、定数历史数据",
+                iconRes = R.drawable.dxrating_logo,
+                status = SourceStatus.UP_TO_DATE,
+                description = "Data from DXRating (dxrating.net)",
+                updateTime = if (tagRepository?.index?.value?.isDxRatingSnapshot == true) {
+                    "已缓存 DXRating 标签"
+                } else {
+                    "使用内置标签"
+                },
+                actionText = "检查更新"
             )
         )
     }

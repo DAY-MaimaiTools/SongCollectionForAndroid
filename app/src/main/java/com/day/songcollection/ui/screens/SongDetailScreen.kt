@@ -34,6 +34,7 @@ import com.day.songcollection.ui.components.*
 import com.day.songcollection.ui.dialogs.AchievementCalculatorBottomSheet
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.day.songcollection.ui.dialogs.MoreActionsBottomSheet
+import com.day.songcollection.ui.dialogs.LevelHistoryBottomSheet
 import com.day.songcollection.ui.sharing.shareSongCard
 import com.day.songcollection.viewmodel.SongDetailViewModel
 import kotlinx.coroutines.CancellationException
@@ -58,6 +59,7 @@ fun SongDetailScreen(
 
     var showMoreActionsSheet by remember { mutableStateOf(false) }
     var showAchievementCalculatorSheet by remember { mutableStateOf(false) }
+    var showLevelHistorySheet by remember(song.id) { mutableStateOf(false) }
     var showChartPreview by rememberSaveable(song.id) { mutableStateOf(false) }
     val detailScroll = rememberScrollState()
     var isSharing by remember { mutableStateOf(false) }
@@ -81,8 +83,9 @@ fun SongDetailScreen(
     val userScore = remember(song, selectedChartType, selectedDiff, uiState.scoreVersion) {
         viewModel.scoreForChart(song, selectedChartType, selectedDiff)
     }
-    val chartTagGroups = remember(song.title, selectedChartType, selectedDiff) {
-        viewModel.chartTagGroups(song.title, selectedChartType, selectedDiff)
+    val tagIndex by viewModel.tagIndex.collectAsState()
+    val chartTagGroups = remember(tagIndex, song.id, song.title, currentChart) {
+        viewModel.chartTagGroups(tagIndex, song, currentChart)
     }
     var selectedTag by remember { mutableStateOf<TagItem?>(null) }
 
@@ -733,6 +736,7 @@ fun SongDetailScreen(
                 onDismiss = { showMoreActionsSheet = false },
                 onOpenCalculator = { showAchievementCalculatorSheet = true },
                 onOpenChartPreview = { showMoreActionsSheet = false; showChartPreview = true },
+                onViewLevelHistory = { showLevelHistorySheet = true },
                 onAddToCollection = { col ->
                     currentChart?.let { chart ->
                         viewModel.addScoreToCollection(col.name, song, chart)?.let(onMessage)
@@ -762,6 +766,19 @@ fun SongDetailScreen(
                 confirmButton = {
                     TextButton(onClick = { selectedTag = null }) { Text("关闭") }
                 }
+            )
+        }
+
+        if (showLevelHistorySheet) {
+            val history = remember(tagIndex, song.id, currentChart) {
+                viewModel.chartLevelHistory(tagIndex, song, currentChart)
+            }
+            LevelHistoryBottomSheet(
+                song = song,
+                chart = currentChart,
+                history = history,
+                hasSnapshot = tagIndex.isDxRatingSnapshot,
+                onDismiss = { showLevelHistorySheet = false }
             )
         }
 

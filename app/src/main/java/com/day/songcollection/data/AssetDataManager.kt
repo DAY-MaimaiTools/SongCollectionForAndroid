@@ -78,42 +78,47 @@ object AssetDataManager {
 
     fun parseTagData(jsonString: String): TagIndex {
         return try {
-            val root = JSONObject(jsonString)
-            val groupsArray = root.optJSONArray("tagGroups") ?: JSONArray()
-            val groups = ArrayList<TagGroupItem>(groupsArray.length())
-            for (i in 0 until groupsArray.length()) {
-                val g = groupsArray.getJSONObject(i)
-                val id = g.optInt("id")
-                val loc = g.optJSONObject("localized_name")
-                val name = loc?.optString("zh-Hans") ?: g.optString("name", "分类$id")
-                groups.add(TagGroupItem(id = id, name = name, color = g.optString("color", "#94A3B8")))
-            }
-            val tagsArray = root.optJSONArray("tags") ?: JSONArray()
-            val tagsById = HashMap<Int, TagItem>(tagsArray.length())
-            for (i in 0 until tagsArray.length()) {
-                val t = tagsArray.getJSONObject(i)
-                val name = t.optJSONObject("localized_name")?.optString("zh-Hans").orEmpty()
-                    .ifEmpty { t.optString("name") }
-                if (name.isEmpty()) continue
-                val id = t.optInt("id")
-                tagsById[id] = TagItem(
-                    id = id,
-                    name = name,
-                    groupId = t.optInt("group_id"),
-                    description = t.optJSONObject("localized_description")?.optString("zh-Hans").orEmpty()
-                )
-            }
-            val songsArray = root.optJSONArray("tagSongs") ?: JSONArray()
-            val chartTagIds = HashMap<String, MutableList<Int>>()
-            for (i in 0 until songsArray.length()) {
-                val s = songsArray.getJSONObject(i)
-                val key = "${s.optString("song_id")}|${s.optString("sheet_type")}|${s.optString("sheet_difficulty")}"
-                chartTagIds.getOrPut(key) { mutableListOf() }.add(s.optInt("tag_id"))
-            }
-            TagIndex(groups, tagsById, chartTagIds)
+            parseTagSnapshot(JSONObject(jsonString))
         } catch (_: Exception) {
             TagIndex()
         }
+    }
+
+    internal fun parseTagSnapshot(root: JSONObject): TagIndex {
+        val groups = root.getJSONArray("tagGroups").objects().map { group ->
+            val id = group.getInt("id")
+            val name = group.optJSONObject("localized_name")?.optString("zh-Hans")
+                ?: group.optString("name", "分类$id")
+            TagGroupItem(id = id, name = name, color = group.optString("color", "#94A3B8"))
+        }.toList()
+        val tagsById = root.getJSONArray("tags").objects().mapNotNull { tag ->
+            val name = tag.optJSONObject("localized_name")?.optString("zh-Hans").orEmpty()
+                .ifEmpty { tag.optString("name") }
+            if (name.isEmpty()) return@mapNotNull null
+            TagItem(
+                id = tag.getInt("id"),
+                name = name,
+                groupId = tag.getInt("group_id"),
+                description = tag.optJSONObject("localized_description")?.optString("zh-Hans").orEmpty()
+            )
+        }.associateBy { it.id }
+        val associations = root.getJSONArray("tagSongs")
+        if (root.has("songs")) {
+            require(groups.isNotEmpty() && tagsById.isNotEmpty()) { "Missing tag definitions" }
+            val mappings = DxRatingTagMappings.from(root.getJSONArray("songs"), associations)
+            return TagIndex(
+                groups, tagsById,
+                publicChartTagIds = mappings.tags,
+                utageKeysById = mappings.utageKeys,
+                chartLevelHistory = mappings.history
+            )
+        }
+        val chartTagIds = HashMap<String, MutableList<Int>>()
+        associations.objects().forEach { row ->
+            val key = "${row.optString("song_id")}|${row.optString("sheet_type")}|${row.optString("sheet_difficulty")}"
+            chartTagIds.getOrPut(key) { mutableListOf() }.add(row.optInt("tag_id"))
+        }
+        return TagIndex(groups, tagsById, chartTagIds)
     }
 
     private var cachedCharts: List<BatchImportChartItem>? = null

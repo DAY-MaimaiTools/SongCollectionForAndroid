@@ -4,8 +4,11 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.day.songcollection.SongCollectionApp
+import com.day.songcollection.data.DxRatingLevelHistory
+import com.day.songcollection.data.HistoricalLevel
 import com.day.songcollection.data.model.ScoreSource
 import com.day.songcollection.data.scoreUniId
+import com.day.songcollection.data.toFishStyleId
 import com.day.songcollection.model.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
@@ -28,6 +31,7 @@ class SongDetailViewModel(
 
     private val _uiState = MutableStateFlow(SongDetailUiState())
     val uiState: StateFlow<SongDetailUiState> = _uiState.asStateFlow()
+    val tagIndex: StateFlow<TagIndex> = app()?.tagRepository?.index ?: MutableStateFlow(TagIndex())
 
     init {
         val app = app()
@@ -103,8 +107,23 @@ class SongDetailViewModel(
     fun scoreForChart(song: Song, type: ChartType, diff: Difficulty): UserScore? =
         app()?.catalogStore?.scoreForChart(song, type, diff)
 
-    fun chartTagGroups(title: String, type: ChartType, diff: Difficulty): List<Pair<TagGroupItem, List<TagItem>>> =
-        app()?.catalogStore?.metadata?.tagIndex?.groupsFor(title, type, diff).orEmpty()
+    fun chartTagGroups(index: TagIndex, song: Song, chart: Chart?): List<Pair<TagGroupItem, List<TagItem>>> {
+        if (chart == null) return emptyList()
+        return index.groupsFor(song.title, chart, dxRatingInternalId(song, chart))
+    }
+
+    fun chartLevelHistory(index: TagIndex, song: Song, chart: Chart?): List<HistoricalLevel> {
+        if (chart == null) return emptyList()
+        val values = index.levelHistoryFor(chart, dxRatingInternalId(song, chart))
+        return DxRatingLevelHistory.entries(values, app()?.catalogStore?.metadata?.versions.orEmpty())
+    }
+
+    private fun dxRatingInternalId(song: Song, chart: Chart): Int? =
+        if (chart.chartType == ChartType.UTAGE) {
+            chart.diffId?.takeIf { app()?.catalogStore?.isUniqueUtageId(it) == true }
+        } else {
+            song.id.toIntOrNull()?.let { toFishStyleId(it, chart.chartType.toScoreType()) }
+        }
 
     fun addScoreToCollection(collectionName: String, song: Song, chart: Chart): String? {
         val app = app() ?: return null

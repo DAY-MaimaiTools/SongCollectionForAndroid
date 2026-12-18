@@ -43,27 +43,52 @@ data class TagGroupItem(
     val color: String = "#94A3B8"
 )
 
+data class TagChartKey(val internalId: Int, val type: String, val difficulty: String)
+
 data class TagIndex(
     val groups: List<TagGroupItem> = emptyList(),
     private val tagsById: Map<Int, TagItem> = emptyMap(),
-    private val chartTagIds: Map<String, List<Int>> = emptyMap()
+    private val chartTagIds: Map<String, List<Int>> = emptyMap(),
+    private val publicChartTagIds: Map<TagChartKey, List<Int>>? = null,
+    private val utageKeysById: Map<Int, TagChartKey> = emptyMap(),
+    private val chartLevelHistory: Map<TagChartKey, Map<String, Double>> = emptyMap()
 ) {
-    fun groupsFor(title: String, type: ChartType, diff: Difficulty): List<Pair<TagGroupItem, List<TagItem>>> {
-        val typeKey = when (type) {
-            ChartType.DX -> "dx"
-            ChartType.STANDARD -> "std"
-            ChartType.UTAGE -> "utage"
+    val isDxRatingSnapshot: Boolean get() = publicChartTagIds != null
+
+    private fun typeKey(chart: Chart): String = when (chart.chartType) {
+        ChartType.DX -> "dx"
+        ChartType.STANDARD -> "std"
+        ChartType.UTAGE -> "utage"
+    }
+
+    private fun diffKey(chart: Chart): String? = when (chart.difficulty) {
+        Difficulty.BASIC -> "basic"
+        Difficulty.ADVANCED -> "advanced"
+        Difficulty.EXPERT -> "expert"
+        Difficulty.MASTER -> "master"
+        Difficulty.REMASTER -> "remaster"
+        Difficulty.UTAGE -> null
+    }
+
+    private fun publicKey(chart: Chart, internalId: Int?): TagChartKey? {
+        if (internalId == null) return null
+        if (chart.chartType == ChartType.UTAGE) return utageKeysById[internalId]
+        return TagChartKey(internalId, typeKey(chart), diffKey(chart) ?: return null)
+    }
+
+    fun levelHistoryFor(chart: Chart, internalId: Int?): Map<String, Double> =
+        publicKey(chart, internalId)?.let { chartLevelHistory[it] }.orEmpty()
+
+    fun groupsFor(title: String, chart: Chart, internalId: Int?): List<Pair<TagGroupItem, List<TagItem>>> {
+        val ids = if (publicChartTagIds != null) {
+            val key = publicKey(chart, internalId) ?: return emptyList()
+            publicChartTagIds[key].orEmpty()
+        } else {
+            val typeKey = typeKey(chart)
+            val diffKey = diffKey(chart) ?: return emptyList()
+            chartTagIds["$title|$typeKey|$diffKey"]
+                ?: if (diffKey == "advanced") chartTagIds["$title|$typeKey|advance"].orEmpty() else emptyList()
         }
-        val diffKey = when (diff) {
-            Difficulty.BASIC -> "basic"
-            Difficulty.ADVANCED -> "advanced"
-            Difficulty.EXPERT -> "expert"
-            Difficulty.MASTER -> "master"
-            Difficulty.REMASTER -> "remaster"
-            Difficulty.UTAGE -> return emptyList()
-        }
-        val ids = chartTagIds["$title|$typeKey|$diffKey"]
-            ?: if (diff == Difficulty.ADVANCED) chartTagIds["$title|$typeKey|advance"].orEmpty() else emptyList()
         if (ids.isEmpty()) return emptyList()
         val items = ids.mapNotNull { tagsById[it] }
         return groups.map { g -> g to items.filter { it.groupId == g.id } }.filter { it.second.isNotEmpty() }

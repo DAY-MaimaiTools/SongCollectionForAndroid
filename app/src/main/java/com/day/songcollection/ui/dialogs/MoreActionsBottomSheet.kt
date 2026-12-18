@@ -32,6 +32,7 @@ fun MoreActionsBottomSheet(
     onDismiss: () -> Unit,
     onOpenCalculator: () -> Unit,
     onOpenChartPreview: () -> Unit,
+    onViewLevelHistory: () -> Unit,
     onAddToCollection: (CollectionSummary) -> Unit,
     onCopyInfo: () -> Unit,
     onViewTags: () -> Unit,
@@ -133,6 +134,16 @@ fun MoreActionsBottomSheet(
                         onClick = {
                             onDismiss()
                             onOpenChartPreview()
+                        }
+                    )
+                    MoreActionItem(
+                        icon = "📈",
+                        iconBg = SongTheme.colors.primary.copy(alpha = 0.12f),
+                        title = "查看历史定数",
+                        subtitle = "",
+                        onClick = {
+                            onDismiss()
+                            onViewLevelHistory()
                         }
                     )
                     MoreActionItem(

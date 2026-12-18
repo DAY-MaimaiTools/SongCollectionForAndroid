@@ -10,8 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 data class StaticMetadata(
     val versions: List<VersionItem> = emptyList(),
     val genres: List<GenreItem> = emptyList(),
-    val mapRegions: List<MapRegionItem> = emptyList(),
-    val tagIndex: TagIndex = TagIndex()
+    val mapRegions: List<MapRegionItem> = emptyList()
 )
 
 /**
@@ -27,8 +26,7 @@ class SongCatalogStore(
     val metadata: StaticMetadata = StaticMetadata(
         versions = AssetDataManager.loadVersions(context),
         genres = AssetDataManager.loadGenres(context),
-        mapRegions = AssetDataManager.loadMapRegions(context),
-        tagIndex = AssetDataManager.loadTagIndex(context)
+        mapRegions = AssetDataManager.loadMapRegions(context)
     )
 
     private val _catalogVersion = MutableStateFlow(0L)
@@ -43,11 +41,17 @@ class SongCatalogStore(
     @Volatile
     private var catalogUi: Map<Int, Song> = emptyMap()
 
+    @Volatile
+    private var ambiguousUtageIds: Set<Int> = emptySet()
+
     private val _allSongCharts = MutableStateFlow<List<BatchImportChartItem>>(emptyList())
     val allSongCharts: StateFlow<List<BatchImportChartItem>> = _allSongCharts.asStateFlow()
 
     fun rebuildCatalogUi() {
         val songs = songRepository.getAllSongs()
+        ambiguousUtageIds = songs.asSequence().flatMap { it.difficulties.utage }
+            .mapNotNull { it.diffId }.groupingBy { it }.eachCount()
+            .filterValues { it > 1 }.keys
         catalogUi = songs.associate {
             it.id to it.toUiSong(fitOf = chartStatsRepository::get)
         }
@@ -56,6 +60,8 @@ class SongCatalogStore(
     }
 
     fun getUiSong(id: Int): Song? = catalogUi[id]
+
+    fun isUniqueUtageId(id: Int): Boolean = id !in ambiguousUtageIds
 
     fun totalSongCount(): Int = catalogUi.size.takeIf { it > 0 } ?: songRepository.getAllSongs().size
 

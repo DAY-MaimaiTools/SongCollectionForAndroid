@@ -20,6 +20,7 @@ data class SettingsUiState(
     val scoreProviders: List<DataSourceItem> = emptyList(),
     val authDialogSource: String? = null,
     val syncingCatalog: Boolean = false,
+    val syncingTags: Boolean = false,
     val syncingLxns: Boolean = false,
     val clearingScoreCredential: String? = null,
     val previewCacheUsage: PreviewCacheUsage? = null,
@@ -41,7 +42,8 @@ class SettingsViewModel(
             viewModelScope.launch {
                 merge(
                     app.catalogStore.catalogVersion.drop(1),
-                    app.catalogStore.scoreVersion.drop(1)
+                    app.catalogStore.scoreVersion.drop(1),
+                    app.tagRepository.index.map { Unit }
                 ).collect {
                     refreshSources()
                 }
@@ -52,7 +54,7 @@ class SettingsViewModel(
     private fun buildInitialState(): SettingsUiState {
         val app = app()
         return SettingsUiState(
-            dataSources = DataSourceRegistry.buildSongSources(app?.songRepository, app?.chartStatsRepository),
+            dataSources = DataSourceRegistry.buildSongSources(app?.songRepository, app?.chartStatsRepository, app?.tagRepository),
             scoreProviders = DataSourceRegistry.buildScoreProviders(app?.scoreRepository, app?.prefs)
         )
     }
@@ -99,6 +101,20 @@ class SettingsViewModel(
         viewModelScope.launch {
             val app = app() ?: return@launch
             when (item.id) {
+                "dxrating_tags" -> {
+                    if (_uiState.value.syncingTags) return@launch
+                    _uiState.update { it.copy(syncingTags = true) }
+                    try {
+                        val result = app.tagRepository.refresh()
+                        onMessage(result.fold(
+                            onSuccess = { if (it) "铺面标签已更新" else "铺面标签已是最新" },
+                            onFailure = { "铺面标签更新失败，继续使用本地数据：${it.message}" }
+                        ))
+                    } finally {
+                        _uiState.update { it.copy(syncingTags = false) }
+                        refreshSources()
+                    }
+                }
                 "usagi_meta" -> {
                     if (_uiState.value.syncingCatalog) return@launch
                     _uiState.update { it.copy(syncingCatalog = true) }
@@ -251,7 +267,7 @@ class SettingsViewModel(
         val app = app()
         _uiState.update {
             it.copy(
-                dataSources = DataSourceRegistry.buildSongSources(app?.songRepository, app?.chartStatsRepository),
+                dataSources = DataSourceRegistry.buildSongSources(app?.songRepository, app?.chartStatsRepository, app?.tagRepository),
                 scoreProviders = DataSourceRegistry.buildScoreProviders(app?.scoreRepository, app?.prefs)
             )
         }
