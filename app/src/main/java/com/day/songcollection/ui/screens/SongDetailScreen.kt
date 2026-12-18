@@ -151,6 +151,7 @@ fun SongDetailScreen(
                 ) {
                     SongCoverImage(
                         songId = song.id,
+                        disabled = song.disabled,
                         modifier = Modifier.size(80.dp),
                         shape = RoundedCornerShape(12.dp),
                         fallbackColor = song.jacketBgColor,

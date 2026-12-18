@@ -43,6 +43,7 @@ fun SearchResultCard(
         // Left Jacket Box (58x58)
         SongCoverImage(
             songId = song.id,
+            disabled = song.disabled,
             modifier = Modifier.size(58.dp),
             fallbackColor = song.jacketBgColor,
             fallbackText = "🎵"

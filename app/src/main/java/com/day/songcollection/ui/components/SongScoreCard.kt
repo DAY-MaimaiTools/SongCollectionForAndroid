@@ -63,6 +63,7 @@ fun SongScoreCard(
         // Left Jacket Box
         SongCoverImage(
             songId = song.id,
+            disabled = song.disabled,
             modifier = Modifier.size(64.dp),
             fallbackColor = song.jacketBgColor,
             fallbackText = "🎵"

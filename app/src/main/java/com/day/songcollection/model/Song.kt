@@ -136,7 +136,8 @@ data class Song(
     val mapRegion: String = "",
     val charts: List<Chart> = emptyList(),
     val userScore: UserScore? = null,
-    val scoreId: String? = null
+    val scoreId: String? = null,
+    val disabled: Boolean = false
 ) {
     fun chart(type: ChartType, diff: Difficulty): Chart? =
         charts.firstOrNull { it.chartType == type && it.difficulty == diff }

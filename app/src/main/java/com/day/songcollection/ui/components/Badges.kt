@@ -6,6 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -18,9 +21,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.day.songcollection.R
 import com.day.songcollection.model.*
 import com.day.songcollection.theme.DiffMaster
 import com.day.songcollection.theme.SongTheme
@@ -67,7 +72,8 @@ fun SongCoverImage(
     contentScale: ContentScale = ContentScale.Crop,
     shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(10.dp),
     fallbackColor: Color = DiffMaster,
-    fallbackText: String = "🎵"
+    fallbackText: String = "🎵",
+    disabled: Boolean = false
 ) {
     val context = LocalContext.current
     val imageBitmap = remember(songId) {
@@ -85,21 +91,52 @@ fun SongCoverImage(
         }
     }
 
-    if (imageBitmap != null) {
-        Image(
-            bitmap = imageBitmap,
-            contentDescription = "Cover for $songId",
-            contentScale = contentScale,
-            modifier = modifier.clip(shape)
-        )
-    } else {
-        Box(
-            modifier = modifier
-                .clip(shape)
-                .background(fallbackColor),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(text = fallbackText, fontSize = 24.sp)
+    Box(modifier = modifier.clip(shape), propagateMinConstraints = true) {
+        if (imageBitmap != null) {
+            Image(
+                bitmap = imageBitmap,
+                contentDescription = "Cover for $songId",
+                contentScale = contentScale
+            )
+        } else {
+            Box(
+                modifier = Modifier.background(fallbackColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(text = fallbackText, fontSize = 24.sp)
+            }
+        }
+
+        if (disabled) {
+            Box(
+                modifier = Modifier.matchParentSize().background(
+                    Brush.verticalGradient(
+                        0.35f to Color.Transparent,
+                        1f to Color(0xFFF13A38)
+                    )
+                ),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Row(
+                    modifier = Modifier.padding(bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = null,
+                        modifier = Modifier.size(12.dp),
+                        tint = Color.White
+                    )
+                    Text(
+                        text = stringResource(R.string.song_removed),
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        maxLines = 1
+                    )
+                }
+            }
         }
     }
 }

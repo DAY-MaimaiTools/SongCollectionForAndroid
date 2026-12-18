@@ -688,6 +688,7 @@ private fun PlateSongCell(
     ) {
         SongCoverImage(
             songId = chart.song.id.toString(),
+            disabled = chart.song.disabled,
             modifier = Modifier.fillMaxSize(),
             shape = RoundedCornerShape(8.dp)
         )

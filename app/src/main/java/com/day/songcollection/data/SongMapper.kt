@@ -63,7 +63,8 @@ fun CatalogSong.toUiSong(
         aliases = aliases,
         mapRegion = map.orEmpty(),
         charts = charts,
-        scoreId = scoreId
+        scoreId = scoreId,
+        disabled = disabled
     )
     if (score == null) return ui
     val chartType = chartTypeOf(score.type)

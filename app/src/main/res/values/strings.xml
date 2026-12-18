@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">SongCollection</string>
+    <string name="song_removed">已移除</string>
 </resources>
